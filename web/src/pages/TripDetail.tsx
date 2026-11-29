@@ -10,6 +10,8 @@ import {
 } from '../api';
 import StatusBadge from '../components/StatusBadge';
 import ExpenseForm from '../components/ExpenseForm';
+import ConfirmModal from '../components/ConfirmModal';
+import { toast } from '../store/toast';
 import {
   ArrowLeftIcon,
   EditIcon,
@@ -55,6 +57,13 @@ const TripDetail: Component = () => {
   const [copiedLink, setCopiedLink] = createSignal(false);
   const [copiedDest, setCopiedDest] = createSignal(false);
   const [updatingStatus, setUpdatingStatus] = createSignal(false);
+  const [confirmState, setConfirmState] = createSignal<{
+    type: 'trip' | 'expense';
+    id: string;
+    title: string;
+    message: string;
+  } | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
 
   const handleStatusChange = async (newStatus: string) => {
     const t = trip();
@@ -67,6 +76,9 @@ const TripDetail: Component = () => {
       }
       await updateTrip(t.id, payload);
       refetchTrip();
+      toast.success('Status perjalanan diperbarui');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal memperbarui status');
     } finally {
       setUpdatingStatus(false);
     }
@@ -130,25 +142,56 @@ const TripDetail: Component = () => {
     return start;
   };
 
-  const handleDeleteTrip = async () => {
-    if (!confirm('Hapus perjalanan dinas ini?')) return;
+  const handleDeleteTrip = () => {
     if (!params.id) return;
-    await deleteTrip(params.id);
-    navigate('/');
+    setConfirmState({
+      type: 'trip',
+      id: params.id,
+      title: 'Hapus Perjalanan',
+      message: 'Perjalanan dinas beserta seluruh rincian pengeluarannya akan dihapus permanen. Lanjutkan?',
+    });
   };
 
-  const handleDeleteExpense = async (id: string) => {
-    if (!confirm('Hapus pengeluaran ini?')) return;
-    await deleteExpense(id);
-    refetchExpenses();
-    refetchTrip();
+  const handleDeleteExpense = (exp: Expense) => {
+    setConfirmState({
+      type: 'expense',
+      id: exp.id,
+      title: 'Hapus Pengeluaran',
+      message: `Hapus pengeluaran "${exp.deskripsi || exp.category_nama}"?`,
+    });
+  };
+
+  const handleConfirmDelete = async () => {
+    const target = confirmState();
+    if (!target || deleting()) return;
+    setDeleting(true);
+    try {
+      if (target.type === 'trip') {
+        await deleteTrip(target.id);
+        toast.success('Perjalanan dihapus');
+        setConfirmState(null);
+        navigate('/');
+      } else {
+        await deleteExpense(target.id);
+        toast.success('Pengeluaran dihapus');
+        setConfirmState(null);
+        refetchExpenses();
+        refetchTrip();
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menghapus data');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleExpenseSaved = () => {
+    const wasEdit = !!editingExpense();
     setShowForm(false);
     setEditingExpense(null);
     refetchExpenses();
     refetchTrip();
+    toast.success(wasEdit ? 'Pengeluaran diperbarui' : 'Pengeluaran ditambahkan');
   };
 
   const openEdit = (exp: Expense) => {
@@ -200,7 +243,25 @@ const TripDetail: Component = () => {
         </span>
       </div>
 
-      <Show when={trip()} fallback={<p style="text-align: center; padding: 2rem 0; color: var(--text-muted);">Memuat...</p>}>
+      <Show
+        when={trip()}
+        fallback={
+          <div class="detail-hero-doppel" style="pointer-events: none;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 1rem;">
+              <div style="flex: 1;">
+                <div class="skeleton" style="height: 22px; width: 60%; margin-bottom: 0.5rem;" />
+                <div class="skeleton" style="height: 14px; width: 45%;" />
+              </div>
+              <div class="skeleton" style="height: 24px; width: 92px; border-radius: 9999px;" />
+            </div>
+            <div class="detail-hero-stats">
+              <div class="skeleton" style="height: 44px; width: 100%;" />
+              <div class="skeleton" style="height: 44px; width: 100%;" />
+              <div class="skeleton" style="height: 44px; width: 100%;" />
+            </div>
+          </div>
+        }
+      >
         {(t) => (
           <>
             {/* Hero Header */}
@@ -258,14 +319,14 @@ const TripDetail: Component = () => {
               </Show>
 
               <Show when={t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas}>
-                <div style="font-size: 0.6875rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between;">
+                <div style="font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem;">
                   <span>Pagu Kotor Monita: <strong class="amount">{formatRp(t().nominal_monita!)}</strong></span>
                   <span>Potongan: <strong class="amount text-rose">{formatRp(t().nominal_monita! - t().uang_dinas!)}</strong></span>
                 </div>
               </Show>
 
               <Show when={t().estimasi_transport != null && t().estimasi_transport! > 0}>
-                <div style="font-size: 0.6875rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between; background: rgba(255, 255, 255, 0.03); padding: 0.375rem 0.625rem; border-radius: 6px; border: 1px solid var(--border-subtle);">
+                <div style="font-size: 0.8125rem; color: var(--text-secondary); margin-bottom: 0.75rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem; background: var(--bg-canvas); padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-subtle);">
                   <span>Estimasi Transport: <strong class="amount text-sky">{formatRp(t().estimasi_transport!)}</strong></span>
                   <Show when={t().nominal_monita != null && t().nominal_monita! >= t().estimasi_transport!}>
                     <span>Porsi Uang Harian: <strong class="amount text-emerald">{formatRp(t().nominal_monita! - t().estimasi_transport!)}</strong></span>
@@ -534,7 +595,7 @@ const TripDetail: Component = () => {
                                     type="button"
                                     class="btn-icon-subtle"
                                     style="color: var(--rose);"
-                                    onClick={() => handleDeleteExpense(exp.id)}
+                                    onClick={() => handleDeleteExpense(exp)}
                                     title="Hapus"
                                     aria-label="Hapus pengeluaran"
                                   >
@@ -577,6 +638,17 @@ const TripDetail: Component = () => {
           onSaved={handleExpenseSaved}
         />
       </Show>
+
+      <ConfirmModal
+        open={!!confirmState()}
+        title={confirmState()?.title || ''}
+        message={confirmState()?.message || ''}
+        confirmLabel="Hapus"
+        danger
+        loading={deleting()}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirmState(null)}
+      />
     </div>
   );
 };

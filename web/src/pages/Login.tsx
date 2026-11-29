@@ -1,4 +1,4 @@
-import { Component, createEffect } from 'solid-js';
+import { Component, createEffect, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { PlaneIcon } from '../components/Icons';
 import { user, loading } from '../App';
@@ -37,9 +37,11 @@ const Login: Component = () => {
             </svg>
             <span>Masuk dengan Google</span>
           </a>
-          <a href="/auth/dev-login?redirect=/" target="_self" rel="external" class="login-dev-link">
-            Bypass Login (Dev Admin)
-          </a>
+          <Show when={import.meta.env.DEV}>
+            <a href="/auth/dev-login?redirect=/" target="_self" rel="external" class="login-dev-link">
+              Bypass Login (Dev Admin)
+            </a>
+          </Show>
         </div>
       </div>
 

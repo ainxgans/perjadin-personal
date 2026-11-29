@@ -2,8 +2,8 @@ import { Component, createSignal, createResource, createEffect, onMount, onClean
 import { A } from '@solidjs/router';
 import { getDashboard, getTrips, type Trip } from '../api';
 import StatusBadge from '../components/StatusBadge';
-import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, XIcon } from '../components/Icons';
-import { formatRp, hideAmounts, toggleHideAmounts } from '../store/privacy';
+import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from '../components/Icons';
+import { formatRp } from '../store/privacy';
 import { getTripDays } from '../utils/date';
 
 const formatDate = (s: string) => {
@@ -118,18 +118,6 @@ const Dashboard: Component = () => {
       {/* Top Financial Overview */}
       <Show when={dashboard()}>
         <div class="ledger-summary-band">
-          <button
-            type="button"
-            class="btn-icon-subtle ledger-privacy-btn"
-            onClick={toggleHideAmounts}
-            title={hideAmounts() ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-            aria-label={hideAmounts() ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-            style={hideAmounts() ? 'color: var(--accent); background: var(--accent-tint);' : undefined}
-          >
-            <Show when={hideAmounts()} fallback={<EyeIcon size={16} />}>
-              <EyeOffIcon size={16} />
-            </Show>
-          </button>
           <div class="ledger-metric-cell">
             <span class="ledger-metric-label">Estimasi belum cair</span>
             <span class="ledger-metric-val text-sky amount">{formatRp(dashboard()!.estimasi_belum_cair)}</span>
@@ -143,6 +131,13 @@ const Dashboard: Component = () => {
             onClick={() => {
               setStatusFilter('talangan');
               document.getElementById('trip-list-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('talangan');
+                document.getElementById('trip-list-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
             }}
           >
             <span class="ledger-metric-label">Talangan belum lunas ↗</span>

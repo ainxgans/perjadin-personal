@@ -1,7 +1,7 @@
-import { Component, createResource, createSignal, onMount, onCleanup, For, Show } from 'solid-js';
+import { Component, createResource, createSignal, createMemo, onMount, onCleanup, For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import { getAnalytics } from '../api';
-import { ArrowLeftIcon, CalendarIcon, WalletIcon, ReceiptIcon, CreditCardIcon } from '../components/Icons';
+import { getAnalytics, type DestinationStat } from '../api';
+import { ArrowLeftIcon } from '../components/Icons';
 import { formatRp } from '../store/privacy';
 
 const COLORS = [
@@ -16,9 +16,56 @@ const COLORS = [
 
 const Analytics: Component = () => {
   const [selectedYear, setSelectedYear] = createSignal<number | null>(null);
+  const [activeCity, setActiveCity] = createSignal<string | null>(null);
   const [data, { refetch }] = createResource(
     () => ({ year: selectedYear() }),
     ({ year }) => getAnalytics(year || undefined)
+  );
+
+  const citySlices = createMemo(() => {
+    const raw: DestinationStat[] = data()?.destinations || [];
+    if (raw.length === 0) return [];
+    const grouped: DestinationStat[] =
+      raw.length <= 6
+        ? raw
+        : [
+            ...raw.slice(0, 5),
+            {
+              tujuan: 'Lainnya',
+              trip_count: raw.slice(5).reduce((sum, d) => sum + d.trip_count, 0),
+              percentage: raw.slice(5).reduce((sum, d) => sum + d.percentage, 0),
+            },
+          ];
+
+    const total = grouped.reduce((sum, d) => sum + d.trip_count, 0);
+    const radius = 42;
+    const circumference = 2 * Math.PI * radius;
+    let cumulative = 0;
+
+    return grouped.map((item, idx) => {
+      const fraction = total > 0 ? item.trip_count / total : 0;
+      const dash = fraction * circumference;
+      const offset = -cumulative;
+      cumulative += dash;
+      return {
+        ...item,
+        color: COLORS[idx % COLORS.length],
+        dash,
+        gap: Math.max(0, circumference - dash),
+        offset,
+        pctDisplay: total > 0 ? Math.round((item.trip_count * 100) / total) : item.percentage,
+      };
+    });
+  });
+
+  const activeCitySlice = createMemo(() => {
+    const name = activeCity();
+    if (!name) return null;
+    return citySlices().find((s) => s.tujuan === name) || null;
+  });
+
+  const totalCityTrips = createMemo(() =>
+    (data()?.destinations || []).reduce((sum, d) => sum + d.trip_count, 0)
   );
 
   onMount(() => {
@@ -69,7 +116,42 @@ const Analytics: Component = () => {
         </div>
       </Show>
 
-      <Show when={data()} fallback={<p style="text-align: center; color: var(--text-muted); padding: 2rem 0;">Memuat analitik...</p>}>
+      <Show
+        when={data()}
+        fallback={
+          <>
+            <div class="doppel-card" style="margin-bottom: 1rem; pointer-events: none;">
+              <div class="doppel-inner">
+                <div class="skeleton" style="height: 18px; width: 45%; margin-bottom: 1rem;" />
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                  <div class="skeleton" style="height: 44px; width: 100%;" />
+                  <div class="skeleton" style="height: 44px; width: 100%;" />
+                </div>
+              </div>
+            </div>
+            <div class="analytics-bento">
+              <div class="doppel-card" style="margin-bottom: 0; pointer-events: none;">
+                <div class="doppel-inner">
+                  <div class="skeleton" style="height: 14px; width: 60%; margin-bottom: 0.5rem;" />
+                  <div class="skeleton" style="height: 22px; width: 45%;" />
+                </div>
+              </div>
+              <div class="doppel-card" style="margin-bottom: 0; pointer-events: none;">
+                <div class="doppel-inner">
+                  <div class="skeleton" style="height: 14px; width: 60%; margin-bottom: 0.5rem;" />
+                  <div class="skeleton" style="height: 22px; width: 65%;" />
+                </div>
+              </div>
+              <div class="doppel-card" style="margin-bottom: 0; pointer-events: none;">
+                <div class="doppel-inner">
+                  <div class="skeleton" style="height: 14px; width: 60%; margin-bottom: 0.5rem;" />
+                  <div class="skeleton" style="height: 22px; width: 55%;" />
+                </div>
+              </div>
+            </div>
+          </>
+        }
+      >
         {/* Cashflow Summary Card */}
         <div class="doppel-card" style="margin-bottom: 1rem;">
           <div class="doppel-inner">
@@ -105,7 +187,7 @@ const Analytics: Component = () => {
                 Total perjalanan
               </span>
               <div class="amount text-sky" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem;">
-                {data()!.total_trips ?? '-'} <span style="font-size: 0.8125rem; font-weight: 500; color: var(--text-muted);">trip</span>
+                {data()!.total_trips ?? '-'} <span style="font-size: 0.8125rem; font-weight: 500; color: var(--text-muted);">dinas</span>
               </div>
             </div>
           </div>
@@ -113,7 +195,7 @@ const Analytics: Component = () => {
           <div class="doppel-card" style="margin-bottom: 0;">
             <div class="doppel-inner">
               <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Rata-rata per trip
+                Rata-rata per dinas
               </span>
               <div class="amount" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem; color: var(--text-primary);">
                 {formatRp(data()!.average_expense_trip)}
@@ -172,6 +254,108 @@ const Analytics: Component = () => {
                 {data()!.budget_realization_pct <= 100 ? 'di bawah pagu' : 'melebihi pagu'}
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Visited Cities Pie Chart */}
+        <div class="doppel-card" style="margin-bottom: 1rem;">
+          <div class="doppel-inner">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+              <h2 style="font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); margin: 0;">
+                Kota yang dikunjungi
+              </h2>
+              <span style="font-size: 0.8125rem; color: var(--text-muted);">
+                {(data()!.destinations || []).length} kota
+              </span>
+            </div>
+
+            <Show
+              when={citySlices().length > 0}
+              fallback={
+                <p style="font-size: 0.8125rem; color: var(--text-muted); padding: 1rem 0; text-align: center;">
+                  Belum ada perjalanan yang tercatat.
+                </p>
+              }
+            >
+              <div class="pie-chart-layout">
+                <div class="pie-svg-wrap">
+                  <svg viewBox="0 0 120 120" class="pie-svg" role="img" aria-label="Grafik proporsi kota yang dikunjungi">
+                    <circle
+                      cx="60"
+                      cy="60"
+                      r="42"
+                      fill="none"
+                      stroke="var(--bg-surface-elevated)"
+                      stroke-width="20"
+                    />
+                    <For each={citySlices()}>
+                      {(slice) => {
+                        const isDimmed = () => activeCity() !== null && activeCity() !== slice.tujuan;
+                        return (
+                          <circle
+                            cx="60"
+                            cy="60"
+                            r="42"
+                            fill="none"
+                            stroke={slice.color}
+                            stroke-width={activeCity() === slice.tujuan ? '23' : '20'}
+                            stroke-dasharray={`${slice.dash} ${slice.gap}`}
+                            stroke-dashoffset={slice.offset}
+                            transform="rotate(-90 60 60)"
+                            style={{
+                              cursor: 'pointer',
+                              opacity: isDimmed() ? 0.35 : 1,
+                              transition: 'opacity 150ms ease, stroke-width 150ms ease',
+                            }}
+                            onMouseEnter={() => setActiveCity(slice.tujuan)}
+                            onMouseLeave={() => setActiveCity(null)}
+                            onClick={() =>
+                              setActiveCity((prev) => (prev === slice.tujuan ? null : slice.tujuan))
+                            }
+                          />
+                        );
+                      }}
+                    </For>
+                  </svg>
+                  <div class="pie-center-label">
+                    <span class="pie-center-val amount">
+                      {activeCitySlice() ? activeCitySlice()!.trip_count : totalCityTrips()}
+                    </span>
+                    <span class="pie-center-sub">
+                      {activeCitySlice() ? activeCitySlice()!.tujuan : 'total dinas'}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="pie-legend">
+                  <For each={citySlices()}>
+                    {(slice) => {
+                      const isActive = () => activeCity() === slice.tujuan;
+                      return (
+                        <button
+                          type="button"
+                          class={`pie-legend-row ${isActive() ? 'active' : ''}`}
+                          onMouseEnter={() => setActiveCity(slice.tujuan)}
+                          onMouseLeave={() => setActiveCity(null)}
+                          onClick={() =>
+                            setActiveCity((prev) => (prev === slice.tujuan ? null : slice.tujuan))
+                          }
+                        >
+                          <span class="pie-legend-left">
+                            <span class="pie-legend-dot" style={{ background: slice.color }} />
+                            <span class="pie-legend-name">{slice.tujuan}</span>
+                          </span>
+                          <span class="pie-legend-right amount">
+                            <span class="pie-legend-pct">{slice.pctDisplay}%</span>
+                            <span class="pie-legend-count">{slice.trip_count} dinas</span>
+                          </span>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            </Show>
           </div>
         </div>
 

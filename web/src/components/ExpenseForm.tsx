@@ -1,6 +1,9 @@
-import { Component, createSignal, createResource, Show, For, onMount, onCleanup } from 'solid-js';
+import { Component, createSignal, createResource, createEffect, Show, For, onMount, onCleanup } from 'solid-js';
 import { getCategories, getPaymentMethods, createExpense, updateExpense, type Expense } from '../api';
 import { XIcon } from './Icons';
+
+const LAST_CAT_KEY = 'perjadin_last_category_id';
+const LAST_PM_KEY = 'perjadin_last_pm_id';
 
 const formatThousands = (raw: string) => {
   const digits = raw.replace(/\D/g, '');
@@ -31,9 +34,38 @@ const ExpenseForm: Component<{
 
   onMount(() => {
     document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading()) {
+        props.onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    onCleanup(() => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKeyDown);
+    });
   });
-  onCleanup(() => {
-    document.body.style.overflow = '';
+
+  createEffect(() => {
+    const cats = categories();
+    if (!isEdit && !categoryId() && cats && cats.length > 0) {
+      const saved = localStorage.getItem(LAST_CAT_KEY);
+      if (saved && cats.some((c) => c.id === saved)) {
+        setCategoryId(saved);
+      }
+    }
+  });
+
+  createEffect(() => {
+    const pms = paymentMethods();
+    if (!isEdit && !pmId() && pms && pms.length > 0) {
+      const saved = localStorage.getItem(LAST_PM_KEY);
+      if (saved && pms.some((p) => p.id === saved)) {
+        setPmId(saved);
+      } else {
+        setPmId(pms[0].id);
+      }
+    }
   });
 
   const handleSubmit = async (e: Event) => {
@@ -42,6 +74,10 @@ const ExpenseForm: Component<{
     const amt = jumlah() === '' ? 0 : parseInt(jumlah());
     if (isNaN(amt) || amt < 0) {
       setError('Jumlah harus >= 0');
+      return;
+    }
+    if (!pmId()) {
+      setError('Pilih metode pembayaran terlebih dahulu');
       return;
     }
     setLoading(true);
@@ -57,6 +93,12 @@ const ExpenseForm: Component<{
         await updateExpense(props.expense!.id, data);
       } else {
         await createExpense(props.tripId, data);
+        try {
+          localStorage.setItem(LAST_CAT_KEY, categoryId());
+          localStorage.setItem(LAST_PM_KEY, pmId());
+        } catch {
+          // ignore storage errors
+        }
       }
       props.onSaved();
     } catch (err: any) {
@@ -67,11 +109,19 @@ const ExpenseForm: Component<{
   };
 
   return (
-    <div class="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) props.onClose(); }}>
+    <div
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="expense-modal-title"
+      onClick={(e) => { if (e.target === e.currentTarget && !loading()) props.onClose(); }}
+    >
       <div class="modal-content">
         <div class="modal-handle" />
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-          <h3 class="modal-title" style="margin: 0;">{isEdit ? 'Edit Pengeluaran' : 'Catat Pengeluaran Baru'}</h3>
+          <h3 id="expense-modal-title" class="modal-title" style="margin: 0;">
+            {isEdit ? 'Edit Pengeluaran' : 'Catat Pengeluaran Baru'}
+          </h3>
           <button
             type="button"
             class="btn-icon-subtle"
@@ -103,20 +153,40 @@ const ExpenseForm: Component<{
 
           <div class="form-group">
             <label>Metode Pembayaran</label>
-            <select
-              class="form-control"
-              value={pmId()}
-              onInput={(e) => setPmId(e.currentTarget.value)}
-              disabled={paymentMethods.loading}
-              required
+            <Show
+              when={!paymentMethods.loading && (paymentMethods()?.length || 0) > 0 && (paymentMethods()?.length || 0) <= 6}
+              fallback={
+                <select
+                  class="form-control"
+                  value={pmId()}
+                  onInput={(e) => setPmId(e.currentTarget.value)}
+                  disabled={paymentMethods.loading}
+                  required
+                >
+                  <option value="">
+                    {paymentMethods.loading ? 'Memuat metode...' : paymentMethods.error ? 'Gagal memuat metode' : 'Pilih metode...'}
+                  </option>
+                  <For each={paymentMethods() || []}>
+                    {(pm) => <option value={pm.id}>{pm.nama}</option>}
+                  </For>
+                </select>
+              }
             >
-              <option value="">
-                {paymentMethods.loading ? 'Memuat metode...' : paymentMethods.error ? 'Gagal memuat metode' : 'Pilih metode...'}
-              </option>
-              <For each={paymentMethods() || []}>
-                {(pm) => <option value={pm.id}>{pm.nama}</option>}
-              </For>
-            </select>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.375rem;" role="radiogroup" aria-label="Metode Pembayaran">
+                <For each={paymentMethods() || []}>
+                  {(pm) => (
+                    <button
+                      type="button"
+                      class={`quick-chip ${pmId() === pm.id ? 'active' : ''}`}
+                      aria-pressed={pmId() === pm.id}
+                      onClick={() => setPmId(pm.id)}
+                    >
+                      {pm.nama}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
           </div>
 
           <div class="form-group">

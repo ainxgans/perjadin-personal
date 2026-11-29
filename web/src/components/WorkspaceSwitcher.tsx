@@ -46,7 +46,9 @@ const WorkspaceSwitcher: Component = () => {
   };
 
   onMount(() => {
-    refreshWorkspaces();
+    if (workspaces().length === 0) {
+      refreshWorkspaces();
+    }
     document.addEventListener('click', handleClickOutside);
   });
 

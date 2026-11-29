@@ -14,8 +14,11 @@ const Navbar: Component<{ user: User | null; onLogout: () => void }> = (props) =
   };
 
   const handleLogout = async () => {
-    await logout();
-    props.onLogout();
+    try {
+      await logout();
+    } finally {
+      props.onLogout();
+    }
   };
 
   return (

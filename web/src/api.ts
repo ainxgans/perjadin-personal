@@ -146,6 +146,12 @@ export interface PaymentMethodSpending {
   percentage: number;
 }
 
+export interface DestinationStat {
+  tujuan: string;
+  trip_count: number;
+  percentage: number;
+}
+
 export interface AnalyticsData {
   total_expenses_rp: number;
   total_uang_dinas_rp: number;
@@ -157,6 +163,7 @@ export interface AnalyticsData {
   budget_realization_pct: number;
   categories: CategorySpending[];
   payment_methods: PaymentMethodSpending[];
+  destinations?: DestinationStat[];
   available_years?: number[];
 }
 

@@ -22,6 +22,12 @@ type PaymentMethodSpending struct {
 	Percentage        int    `json:"percentage"`
 }
 
+type DestinationStat struct {
+	Tujuan     string `json:"tujuan"`
+	TripCount  int    `json:"trip_count"`
+	Percentage int    `json:"percentage"`
+}
+
 type AnalyticsData struct {
 	TotalExpensesRp      int64                   `json:"total_expenses_rp"`
 	TotalUangDinasRp     int64                   `json:"total_uang_dinas_rp"`
@@ -33,6 +39,7 @@ type AnalyticsData struct {
 	BudgetRealizationPct int                     `json:"budget_realization_pct"`
 	Categories           []CategorySpending      `json:"categories"`
 	PaymentMethods       []PaymentMethodSpending `json:"payment_methods"`
+	Destinations         []DestinationStat       `json:"destinations"`
 	AvailableYears       []int                   `json:"available_years"`
 }
 
@@ -54,6 +61,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 		data := AnalyticsData{
 			Categories:     []CategorySpending{},
 			PaymentMethods: []PaymentMethodSpending{},
+			Destinations:   []DestinationStat{},
 			AvailableYears: []int{},
 		}
 
@@ -169,6 +177,34 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 							Percentage:        pct,
 						})
 					}
+				}
+			}
+		}
+
+		// 3. Visited cities / destinations breakdown
+		destRows, err := db.Query(`
+			SELECT COALESCE(NULLIF(TRIM(tujuan), ''), 'Lainnya') AS tujuan_clean, COUNT(*)::int AS trip_count
+			FROM trips
+			WHERE workspace_id = $1
+				AND ($2 = 0 OR EXTRACT(YEAR FROM tanggal_mulai) = $2)
+			GROUP BY tujuan_clean
+			ORDER BY trip_count DESC, tujuan_clean ASC
+		`, wsID, year)
+		if err == nil {
+			defer destRows.Close()
+			for destRows.Next() {
+				var tujuan string
+				var cnt int
+				if err := destRows.Scan(&tujuan, &cnt); err == nil {
+					pct := 0
+					if data.TotalTrips > 0 {
+						pct = (cnt * 100) / data.TotalTrips
+					}
+					data.Destinations = append(data.Destinations, DestinationStat{
+						Tujuan:     tujuan,
+						TripCount:  cnt,
+						Percentage: pct,
+					})
 				}
 			}
 		}

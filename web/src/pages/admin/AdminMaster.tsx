@@ -365,7 +365,7 @@ const SBMRateManager: Component<{
                           </span>
                         </div>
                         <div class="amount" style="font-size: 0.8125rem; font-weight: 600; color: var(--sky);">
-                          {rate.uang_transport > 0 ? `${formatRp(rate.uang_transport)} PP / trip` : 'Transport PP belum diatur'}
+                          {rate.uang_transport > 0 ? `${formatRp(rate.uang_transport)} PP / dinas` : 'Transport PP belum diatur'}
                         </div>
                       </div>
                     </div>

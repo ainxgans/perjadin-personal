@@ -1,8 +1,10 @@
 import { Component, createSignal, onMount, onCleanup, createEffect, Show, lazy } from 'solid-js';
 import { Router, Route, useNavigate, useLocation, type RouteSectionProps } from '@solidjs/router';
 import { getMe, type User } from './api';
+import { refreshWorkspaces, clearWorkspaceState } from './store/workspace';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
+import ToastContainer from './components/ToastContainer';
 import Dashboard from './pages/Dashboard';
 
 const Login = lazy(() => import('./pages/Login'));
@@ -198,16 +200,25 @@ const Layout: Component<RouteSectionProps> = (props) => {
       }
     };
 
+    const onScroll = () => {
+      if (isExpanded() && !isDragging() && window.scrollY > 16) {
+        setIsExpanded(false);
+        setReachOffset(0);
+      }
+    };
+
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     el.addEventListener('touchend', onTouchEnd, { passive: true });
     el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
 
     onCleanup(() => {
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchmove', onTouchMove);
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('scroll', onScroll);
     });
   });
 
@@ -217,6 +228,7 @@ const Layout: Component<RouteSectionProps> = (props) => {
   };
 
   const handleLogout = () => {
+    clearWorkspaceState();
     setUser(null);
     window.location.href = '/login';
   };
@@ -241,12 +253,13 @@ const Layout: Component<RouteSectionProps> = (props) => {
       </Show>
       <main
         ref={mainRef}
-        class={`oneui-stage ${isDragging() ? '' : 'animating'}`}
+        class={`oneui-stage ${isDragging() ? '' : 'animating'} ${reachOffset() > 0 || isDragging() ? 'reaching' : ''}`}
         style={reachOffset() > 0 ? { transform: `translateY(${reachOffset()}px)` } : undefined}
       >
         {props.children}
       </main>
       <BottomNav user={user()} />
+      <ToastContainer />
     </>
   );
 };
@@ -256,6 +269,9 @@ const App: Component = () => {
     try {
       const u = await getMe();
       setUser(u);
+      if (u) {
+        await refreshWorkspaces();
+      }
     } catch {
       setUser(null);
     } finally {

@@ -7,7 +7,7 @@ const BottomNav: Component<{ user: User | null }> = (props) => {
   const location = useLocation();
 
   const isActive = (path: string) => {
-    if (path === '/') return location.pathname === '/';
+    if (path === '/') return location.pathname === '/' || location.pathname.startsWith('/trips');
     return location.pathname.startsWith(path);
   };
 

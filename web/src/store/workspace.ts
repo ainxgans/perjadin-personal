@@ -83,6 +83,15 @@ export function setActiveWorkspaceId(id: string) {
   }
 }
 
+export function clearWorkspaceState() {
+  setWorkspaces([]);
+  setCurrentWorkspaceData(null);
+  setActiveWorkspaceIdState('');
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(ACTIVE_WS_KEY);
+  }
+}
+
 export async function switchWorkspace(id: string) {
   setActiveWorkspaceId(id);
   try {

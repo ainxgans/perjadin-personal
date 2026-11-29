@@ -1,9 +1,30 @@
 services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: perjadin-personal-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app}
+      POSTGRES_DB: ${POSTGRES_DB:-perjadin_personal}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - perjadin-personal-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-app} -d ${POSTGRES_DB:-perjadin_personal}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   app:
     container_name: perjadin-personal-app
     build:
       context: .
       dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "${APP_PORT:-8010}:8080"
     env_file:
@@ -12,8 +33,11 @@ services:
       - ./uploads:/app/uploads
     restart: unless-stopped
     networks:
-      - reusable-network
+      - perjadin-personal-network
+
+volumes:
+  postgres_data:
 
 networks:
-  reusable-network:
-    external: true
+  perjadin-personal-network:
+    driver: bridge
