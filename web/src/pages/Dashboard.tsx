@@ -152,91 +152,111 @@ const Dashboard: Component = () => {
 
       {/* Search & Connected Segmented Status Filter */}
       <div id="trip-list-section" class="search-filter-box">
-        <div class="search-input-wrap">
-          <span class="search-input-icon">
-            <SearchIcon size={16} />
-          </span>
-          <input
-            class="form-control"
-            placeholder="Cari perjalanan atau kota tujuan..."
-            value={searchQuery()}
-            onInput={(e) => setSearchQuery(e.currentTarget.value)}
-            style={searchQuery() ? 'padding-right: 2.5rem;' : undefined}
-          />
-          <Show when={searchQuery()}>
+        <div class="search-filter-row">
+          <div class="search-input-wrap">
+            <span class="search-input-icon">
+              <SearchIcon size={16} />
+            </span>
+            <input
+              class="form-control"
+              placeholder="Cari perjalanan atau kota tujuan..."
+              value={searchQuery()}
+              onInput={(e) => setSearchQuery(e.currentTarget.value)}
+              style={searchQuery() ? 'padding-right: 2.5rem;' : undefined}
+            />
+            <Show when={searchQuery()}>
+              <button
+                type="button"
+                class="search-clear-btn"
+                onClick={() => setSearchQuery('')}
+                aria-label="Hapus kata kunci"
+                title="Hapus"
+              >
+                <XIcon size={14} />
+              </button>
+            </Show>
+          </div>
+
+          <div class="segmented-filter" role="tablist" aria-label="Filter status perjalanan">
             <button
               type="button"
-              class="search-clear-btn"
-              onClick={() => setSearchQuery('')}
-              aria-label="Hapus kata kunci"
-              title="Hapus"
+              role="tab"
+              aria-selected={statusFilter() === 'all'}
+              class={`segmented-filter-btn ${statusFilter() === 'all' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('all')}
             >
-              <XIcon size={14} />
+              Semua ({trips()?.length || 0})
             </button>
-          </Show>
-        </div>
-
-        <div class="segmented-filter" role="tablist" aria-label="Filter status perjalanan">
-          <button
-            type="button"
-            class={`segmented-filter-btn ${statusFilter() === 'all' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('all')}
-          >
-            Semua ({trips()?.length || 0})
-          </button>
-          <button
-            type="button"
-            class={`segmented-filter-btn ${statusFilter() === 'berlangsung' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('berlangsung')}
-          >
-            Berlangsung
-          </button>
-          <button
-            type="button"
-            class={`segmented-filter-btn ${statusFilter() === 'selesai' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('selesai')}
-          >
-            Proses
-          </button>
-          <button
-            type="button"
-            class={`segmented-filter-btn ${statusFilter() === 'talangan' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('talangan')}
-          >
-            Ada Talangan
-          </button>
-          <button
-            type="button"
-            class={`segmented-filter-btn ${statusFilter() === 'lunas' ? 'active' : ''}`}
-            onClick={() => setStatusFilter('lunas')}
-          >
-            Selesai
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter() === 'berlangsung'}
+              class={`segmented-filter-btn ${statusFilter() === 'berlangsung' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('berlangsung')}
+            >
+              Berlangsung
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter() === 'selesai'}
+              class={`segmented-filter-btn ${statusFilter() === 'selesai' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('selesai')}
+            >
+              Proses
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter() === 'talangan'}
+              class={`segmented-filter-btn ${statusFilter() === 'talangan' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('talangan')}
+            >
+              Ada Talangan
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusFilter() === 'lunas'}
+              class={`segmented-filter-btn ${statusFilter() === 'lunas' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('lunas')}
+            >
+              Selesai
+            </button>
+          </div>
         </div>
 
         <Show when={statusFilter() === 'selesai'}>
-          <div style="display: flex; gap: 0.375rem; flex-wrap: wrap; margin-top: 0.5rem;">
-            <button
-              type="button"
-              class={`quick-chip ${prosesSubFilter() === 'all' ? 'active' : ''}`}
-              onClick={() => setProsesSubFilter('all')}
-            >
-              Semua Proses
-            </button>
-            <button
-              type="button"
-              class={`quick-chip ${prosesSubFilter() === 'selesai' ? 'active' : ''}`}
-              onClick={() => setProsesSubFilter('selesai')}
-            >
-              Urus Berkas (Belum TTD)
-            </button>
-            <button
-              type="button"
-              class={`quick-chip ${prosesSubFilter() === 'diajukan' ? 'active' : ''}`}
-              onClick={() => setProsesSubFilter('diajukan')}
-            >
-              Proses Pembayaran (Sudah TTD)
-            </button>
+          <div class="sub-filter-bar">
+            <div class="segmented-filter segmented-filter-sub" role="tablist" aria-label="Sub-filter status proses">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={prosesSubFilter() === 'all'}
+                class={`segmented-filter-btn ${prosesSubFilter() === 'all' ? 'active' : ''}`}
+                onClick={() => setProsesSubFilter('all')}
+              >
+                Semua Proses
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={prosesSubFilter() === 'selesai'}
+                class={`segmented-filter-btn ${prosesSubFilter() === 'selesai' ? 'active' : ''}`}
+                onClick={() => setProsesSubFilter('selesai')}
+              >
+                Urus Berkas (Belum TTD)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={prosesSubFilter() === 'diajukan'}
+                class={`segmented-filter-btn ${prosesSubFilter() === 'diajukan' ? 'active' : ''}`}
+                onClick={() => setProsesSubFilter('diajukan')}
+              >
+                Proses Pembayaran (Sudah TTD)
+              </button>
+            </div>
           </div>
         </Show>
       </div>
