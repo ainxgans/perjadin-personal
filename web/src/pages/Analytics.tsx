@@ -5,13 +5,13 @@ import { ArrowLeftIcon } from '../components/Icons';
 import { formatRp } from '../store/privacy';
 
 const COLORS = [
-  '#38bdf8', // Sky
-  '#34d399', // Emerald
-  '#fbbf24', // Amber
-  '#a78bfa', // Lavender
-  '#f472b6', // Pink
-  '#2dd4bf', // Teal
-  '#fb7185', // Rose
+  '#0f6b52', // Transit Pine
+  '#1d4ed8', // Cobalt Ink
+  '#a15207', // Ochre Amber
+  '#6d28d9', // Deep Plum
+  '#0e7490', // Mineral Teal
+  '#be123c', // Crimson
+  '#475569', // Architectural Slate
 ];
 
 const Analytics: Component = () => {
@@ -179,80 +179,53 @@ const Analytics: Component = () => {
           </div>
         </div>
 
-        {/* Metric Cards */}
-        <div class="analytics-bento">
-          <div class="doppel-card" style="margin-bottom: 0;">
-            <div class="doppel-inner">
-              <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Total perjalanan
-              </span>
-              <div class="amount text-sky" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem;">
-                {data()!.total_trips ?? '-'} <span style="font-size: 0.8125rem; font-weight: 500; color: var(--text-muted);">dinas</span>
-              </div>
+        {/* Metric Band */}
+        <div class="analytics-metrics-band">
+          <div class="analytics-metric-cell">
+            <span class="analytics-metric-label">Total perjalanan</span>
+            <div class="amount text-sky analytics-metric-val">
+              {data()!.total_trips ?? '-'} <span class="analytics-metric-unit">dinas</span>
             </div>
           </div>
 
-          <div class="doppel-card" style="margin-bottom: 0;">
-            <div class="doppel-inner">
-              <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Rata-rata per dinas
-              </span>
-              <div class="amount" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem; color: var(--text-primary);">
-                {formatRp(data()!.average_expense_trip)}
-              </div>
+          <div class="analytics-metric-cell">
+            <span class="analytics-metric-label">Rata-rata per dinas</span>
+            <div class="amount analytics-metric-val">
+              {formatRp(data()!.average_expense_trip)}
             </div>
           </div>
 
-          <div class="doppel-card" style="margin-bottom: 0;">
-            <div class="doppel-inner">
-              <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Total hari dinas
-              </span>
-              <div class="amount text-emerald" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem;">
-                {data()!.total_days} <span style="font-size: 0.8125rem; font-weight: 500; color: var(--text-muted);">hari</span>
-              </div>
+          <div class="analytics-metric-cell">
+            <span class="analytics-metric-label">Total hari dinas</span>
+            <div class="amount text-emerald analytics-metric-val">
+              {data()!.total_days} <span class="analytics-metric-unit">hari</span>
             </div>
           </div>
 
-          <div class="doppel-card" style="margin-bottom: 0;">
-            <div class="doppel-inner">
-              <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Belanja harian
-              </span>
-              <div class="amount text-amber" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem;">
-                {formatRp(data()!.daily_burn_rate)} <span style="font-size: 0.8125rem; font-weight: 500; color: var(--text-muted);">/hari</span>
-              </div>
+          <div class="analytics-metric-cell">
+            <span class="analytics-metric-label">Belanja harian</span>
+            <div class="amount text-amber analytics-metric-val">
+              {formatRp(data()!.daily_burn_rate)} <span class="analytics-metric-unit">/hari</span>
             </div>
           </div>
 
-          <div class="doppel-card" style="margin-bottom: 0;">
-            <div class="doppel-inner">
-              <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Porsi talangan pribadi
-              </span>
-              <div class="amount" style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem; color: var(--text-primary);">
-                {data()!.personal_share_pct}%
-              </div>
-              <div style="font-size: 0.8125rem; color: var(--text-muted); margin-top: 0.125rem;">
-                dari total belanja
-              </div>
+          <div class="analytics-metric-cell">
+            <span class="analytics-metric-label">Porsi talangan pribadi</span>
+            <div class="amount analytics-metric-val">
+              {data()!.personal_share_pct}%
             </div>
+            <div class="analytics-metric-sub">dari total belanja</div>
           </div>
 
-          <div class="doppel-card" style="margin-bottom: 0;">
-            <div class="doppel-inner">
-              <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 600;">
-                Realisasi pagu lunas
-              </span>
-              <div
-                class={'amount ' + (data()!.budget_realization_pct <= 100 ? 'text-emerald' : 'text-rose')}
-                style="font-size: 1.125rem; font-weight: 700; margin-top: 0.25rem;"
-              >
-                {data()!.budget_realization_pct}%
-              </div>
-              <div style="font-size: 0.8125rem; color: var(--text-muted); margin-top: 0.125rem;">
-                {data()!.budget_realization_pct <= 100 ? 'di bawah pagu' : 'melebihi pagu'}
-              </div>
+          <div class="analytics-metric-cell">
+            <span class="analytics-metric-label">Realisasi pagu lunas</span>
+            <div
+              class={'amount analytics-metric-val ' + (data()!.budget_realization_pct <= 100 ? 'text-emerald' : 'text-rose')}
+            >
+              {data()!.budget_realization_pct}%
+            </div>
+            <div class="analytics-metric-sub">
+              {data()!.budget_realization_pct <= 100 ? 'di bawah pagu' : 'melebihi pagu'}
             </div>
           </div>
         </div>
@@ -391,7 +364,7 @@ const Analytics: Component = () => {
                             <span style="color: var(--text-primary); font-weight: 600;">{cat.category_nama}</span>
                           </div>
                           <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <span class="amount" style="color: var(--text-muted); font-size: 0.75rem;">
+                            <span class="amount" style="color: var(--text-muted); font-size: var(--text-sm);">
                               {cat.percentage}%
                             </span>
                             <span class="amount" style="color: var(--text-primary); font-weight: 700;">
@@ -450,7 +423,7 @@ const Analytics: Component = () => {
                             <span style="color: var(--text-primary); font-weight: 600;">{pm.payment_method_nama}</span>
                           </div>
                           <div style="display: flex; align-items: center; gap: 0.5rem;">
-                            <span class="amount" style="color: var(--text-muted); font-size: 0.75rem;">
+                            <span class="amount" style="color: var(--text-muted); font-size: var(--text-sm);">
                               {pm.percentage}%
                             </span>
                             <span class="amount text-emerald" style="font-weight: 700;">

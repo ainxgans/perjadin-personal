@@ -1,5 +1,6 @@
 import { Component, createSignal, Show, For, onMount, onCleanup } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { useLocation, useNavigate } from '@solidjs/router';
 import {
   workspaces,
   activeWorkspace,
@@ -25,6 +26,8 @@ import {
 } from './Icons';
 
 const WorkspaceSwitcher: Component = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [dropdownOpen, setDropdownOpen] = createSignal(false);
   const [showCreateModal, setShowCreateModal] = createSignal(false);
   const [showJoinModal, setShowJoinModal] = createSignal(false);
@@ -56,6 +59,13 @@ const WorkspaceSwitcher: Component = () => {
     document.removeEventListener('click', handleClickOutside);
   });
 
+  const notifyWorkspaceChanged = () => {
+    if (location.pathname.startsWith('/trips/')) {
+      navigate('/');
+    }
+    window.dispatchEvent(new CustomEvent('perjadin:refresh'));
+  };
+
   const handleSelectWorkspace = async (id: string) => {
     if (id === activeWorkspaceId()) {
       setDropdownOpen(false);
@@ -63,7 +73,7 @@ const WorkspaceSwitcher: Component = () => {
     }
     setDropdownOpen(false);
     await switchWorkspace(id);
-    window.location.reload();
+    notifyWorkspaceChanged();
   };
 
   const handleCreateSubmit = async (e: Event) => {
@@ -76,7 +86,7 @@ const WorkspaceSwitcher: Component = () => {
       await createNewWorkspace(name);
       setShowCreateModal(false);
       setNewWsName('');
-      window.location.reload();
+      notifyWorkspaceChanged();
     } catch (err: any) {
       setCreateError(err.message || 'Gagal membuat ruang kerja');
     } finally {
@@ -94,7 +104,7 @@ const WorkspaceSwitcher: Component = () => {
       await joinWorkspaceByCode(code);
       setShowJoinModal(false);
       setJoinCodeInput('');
-      window.location.reload();
+      notifyWorkspaceChanged();
     } catch (err: any) {
       setJoinError(err.message || 'Kode ruang kerja tidak valid');
     } finally {

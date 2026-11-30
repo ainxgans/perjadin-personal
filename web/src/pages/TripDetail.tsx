@@ -311,141 +311,133 @@ const TripDetail: Component = () => {
                 </div>
               </div>
 
-              <Show when={(t().talangan_koperasi ?? 0) > 0}>
-                <div style="font-size: 0.8125rem; color: var(--text-secondary); margin-bottom: 0.75rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem; background: var(--bg-canvas); padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-subtle);">
-                  <span>Ditalangi Koperasi (sudah dipotong dari uang masuk)</span>
-                  <strong class="amount">{formatRp(t().talangan_koperasi!)}</strong>
-                </div>
-              </Show>
+              <Show when={(t().talangan_koperasi ?? 0) > 0 || (t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas) || (t().estimasi_transport != null && t().estimasi_transport! > 0) || t().lokasi_acara}>
+                <div class="detail-meta-list">
+                  <Show when={(t().talangan_koperasi ?? 0) > 0}>
+                    <div class="detail-meta-row">
+                      <span class="detail-meta-key">Ditalangi Koperasi (dipotong dari uang masuk)</span>
+                      <strong class="amount">{formatRp(t().talangan_koperasi!)}</strong>
+                    </div>
+                  </Show>
 
-              <Show when={t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas}>
-                <div style="font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 0.75rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem;">
-                  <span>Pagu Kotor Monita: <strong class="amount">{formatRp(t().nominal_monita!)}</strong></span>
-                  <span>Potongan: <strong class="amount text-rose">{formatRp(t().nominal_monita! - t().uang_dinas!)}</strong></span>
-                </div>
-              </Show>
+                  <Show when={t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas}>
+                    <div class="detail-meta-row">
+                      <span class="detail-meta-key">Pagu Kotor Monita: <strong class="amount">{formatRp(t().nominal_monita!)}</strong></span>
+                      <span>Potongan: <strong class="amount text-rose">{formatRp(t().nominal_monita! - t().uang_dinas!)}</strong></span>
+                    </div>
+                  </Show>
 
-              <Show when={t().estimasi_transport != null && t().estimasi_transport! > 0}>
-                <div style="font-size: 0.8125rem; color: var(--text-secondary); margin-bottom: 0.75rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem; background: var(--bg-canvas); padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-subtle);">
-                  <span>Estimasi Transport: <strong class="amount text-sky">{formatRp(t().estimasi_transport!)}</strong></span>
-                  <Show when={t().nominal_monita != null && t().nominal_monita! >= t().estimasi_transport!}>
-                    <span>Porsi Uang Harian: <strong class="amount text-emerald">{formatRp(t().nominal_monita! - t().estimasi_transport!)}</strong></span>
+                  <Show when={t().estimasi_transport != null && t().estimasi_transport! > 0}>
+                    <div class="detail-meta-row">
+                      <span class="detail-meta-key">Estimasi Transport: <strong class="amount text-sky">{formatRp(t().estimasi_transport!)}</strong></span>
+                      <Show when={t().nominal_monita != null && t().nominal_monita! >= t().estimasi_transport!}>
+                        <span>Porsi Uang Harian: <strong class="amount text-emerald">{formatRp(t().nominal_monita! - t().estimasi_transport!)}</strong></span>
+                      </Show>
+                    </div>
+                  </Show>
+
+                  <Show when={t().lokasi_acara}>
+                    <div class="detail-meta-location">
+                      <MapPinIcon size={14} style="color: var(--accent); flex-shrink: 0; margin-top: 2px;" />
+                      <span>{t().lokasi_acara}</span>
+                    </div>
                   </Show>
                 </div>
               </Show>
 
-              <Show when={t().lokasi_acara}>
-                <div style="font-size: 0.8125rem; color: var(--text-secondary); margin-bottom: 0.75rem; display: flex; align-items: flex-start; gap: 0.375rem; background: var(--bg-canvas); padding: 0.5rem 0.75rem; border-radius: 8px; border: 1px solid var(--border-subtle); line-height: 1.4;">
-                  <MapPinIcon size={14} style="color: var(--accent); flex-shrink: 0; margin-top: 2px;" />
-                  <span>{t().lokasi_acara}</span>
-                </div>
-              </Show>
+              <Show when={t().lokasi_acara || t().tujuan || t().dokumen_url || t().link_monita}>
+                <div class="detail-utility-links">
+                  <Show when={t().lokasi_acara || t().tujuan}>
+                    {(() => {
+                      const addr = () => t().lokasi_acara?.trim() || t().tujuan;
+                      return (
+                        <>
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr())}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="btn btn-sm btn-outline detail-utility-btn"
+                          >
+                            <MapPinIcon size={14} />
+                            <span>Buka di Maps</span>
+                          </a>
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-secondary detail-utility-btn"
+                            onClick={() => handleCopyDestination(addr())}
+                            title="Salin alamat lokasi"
+                          >
+                            <Show when={copiedDest()} fallback={<><CopyIcon size={14} /><span>Salin Alamat</span></>}>
+                              <CheckIcon size={14} style="color: var(--emerald);" />
+                              <span class="text-emerald">Tersalin!</span>
+                            </Show>
+                          </button>
+                        </>
+                      );
+                    })()}
+                  </Show>
 
-              <Show when={t().lokasi_acara || t().tujuan}>
-                {(() => {
-                  const addr = () => t().lokasi_acara?.trim() || t().tujuan;
-                  return (
-                    <div style="margin-bottom: 0.75rem; display: flex; gap: 0.5rem; align-items: stretch;">
-                      <a
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr())}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="btn btn-sm btn-outline"
-                        style="flex: 1; font-size: 0.75rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;"
-                      >
-                        <MapPinIcon size={14} />
-                        <span>Buka di Maps</span>
-                      </a>
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-secondary"
-                        style="font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.375rem 0.875rem;"
-                        onClick={() => handleCopyDestination(addr())}
-                        title="Salin alamat lokasi"
-                      >
-                        <Show when={copiedDest()} fallback={<><CopyIcon size={14} /><span>Salin Alamat</span></>}>
-                          <CheckIcon size={14} style="color: var(--emerald);" />
-                          <span class="text-emerald">Tersalin!</span>
-                        </Show>
-                      </button>
-                    </div>
-                  );
-                })()}
-              </Show>
+                  <Show when={t().dokumen_url}>
+                    <a
+                      href={`/api/trips/${t().id}/dokumen`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-sm btn-outline detail-utility-btn detail-utility-doc"
+                    >
+                      <FileTextIcon size={14} />
+                      <span class="detail-utility-truncate">
+                        {t().dokumen_nama || 'Dokumen Surat Tugas (PDF)'}
+                      </span>
+                    </a>
+                  </Show>
 
-              <Show when={t().dokumen_url}>
-                <div style="margin-bottom: 0.75rem;">
-                  <a
-                    href={`/api/trips/${t().id}/dokumen`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm btn-outline"
-                    style="width: 100%; font-size: 0.75rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; border-color: rgba(56, 189, 248, 0.4); color: var(--sky);"
-                  >
-                    <FileTextIcon size={14} />
-                    <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                      {t().dokumen_nama || 'Dokumen Surat Tugas / Undangan (PDF)'}
-                    </span>
-                  </a>
-                </div>
-              </Show>
-
-              <Show when={t().link_monita}>
-                <div style="margin-bottom: 0.75rem;">
-                  <div style="display: flex; gap: 0.5rem; align-items: stretch;">
+                  <Show when={t().link_monita}>
                     <a
                       href={normalizeUrl(t().link_monita)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="btn btn-sm btn-outline"
-                      style="flex: 1; font-size: 0.75rem; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;"
+                      class="btn btn-sm btn-outline detail-utility-btn"
                     >
                       <ExternalLinkIcon size={14} />
-                      <span>Buka Transaksi Monita</span>
+                      <span>Transaksi Monita</span>
                     </a>
                     <button
                       type="button"
-                      class="btn btn-sm btn-secondary"
-                      style="font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.375rem 0.875rem;"
+                      class="btn btn-sm btn-secondary detail-utility-btn"
                       onClick={() => handleCopyLink(t().link_monita)}
                       title="Salin tautan Monita"
                     >
-                      <Show when={copiedLink()} fallback={<><CopyIcon size={14} /><span>Salin</span></>}>
+                      <Show when={copiedLink()} fallback={<><CopyIcon size={14} /><span>Salin Link</span></>}>
                         <CheckIcon size={14} style="color: var(--emerald);" />
                         <span class="text-emerald">Tersalin!</span>
                       </Show>
                     </button>
-                  </div>
+                  </Show>
                 </div>
               </Show>
 
               <Show when={t().catatan}>
-                <div style="background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 0.75rem; margin-bottom: 0.75rem; font-size: 0.8125rem; white-space: pre-wrap; color: var(--text-secondary); line-height: 1.45;">
-                  <div style="font-size: 0.8125rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.25rem;">
-                    Catatan perjalanan
-                  </div>
+                <div class="detail-note-block">
+                  <div class="detail-note-title">Catatan perjalanan</div>
                   {t().catatan}
                 </div>
               </Show>
 
               <Show when={t().settlement_note}>
-                <div style="background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 0.75rem; margin-bottom: 0.75rem; font-size: 0.8125rem; white-space: pre-wrap; color: var(--text-secondary); line-height: 1.45;">
-                  <div style="font-size: 0.8125rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.25rem;">
-                    Catatan pencairan / klaim
-                  </div>
+                <div class="detail-note-block">
+                  <div class="detail-note-title">Catatan pencairan / klaim</div>
                   {t().settlement_note}
                 </div>
               </Show>
 
               <Show when={t().is_owner}>
-                <div class="detail-hero-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <div class="detail-hero-actions">
                   <select
-                    class="form-control"
+                    class="form-control detail-status-select"
                     aria-label="Ubah status perjalanan"
                     value={t().status}
                     disabled={updatingStatus()}
                     onChange={(e) => handleStatusChange(e.currentTarget.value)}
-                    style="width: auto; min-width: 150px; height: 32px; padding: 0 0.625rem; font-size: 0.75rem; font-weight: 600;"
                   >
                     <option value="berlangsung">Berlangsung</option>
                     <option value="selesai">Proses · Urus Berkas</option>
@@ -486,16 +478,14 @@ const TripDetail: Component = () => {
                   <div class="view-toggle-group" role="group" aria-label="Filter pengeluaran">
                     <button
                       type="button"
-                      class={`view-toggle-btn ${expenseFilter() === 'all' ? 'active' : ''}`}
-                      style="width: auto; padding: 0 0.625rem; font-size: 0.75rem; font-weight: 600;"
+                      class={`view-toggle-btn detail-filter-tab ${expenseFilter() === 'all' ? 'active' : ''}`}
                       onClick={() => setExpenseFilter('all')}
                     >
                       Semua
                     </button>
                     <button
                       type="button"
-                      class={`view-toggle-btn ${expenseFilter() === 'talangan' ? 'active' : ''}`}
-                      style="width: auto; padding: 0 0.625rem; font-size: 0.75rem; font-weight: 600;"
+                      class={`view-toggle-btn detail-filter-tab ${expenseFilter() === 'talangan' ? 'active' : ''}`}
                       onClick={() => setExpenseFilter('talangan')}
                     >
                       Talangan ({talanganCount()})
@@ -524,12 +514,18 @@ const TripDetail: Component = () => {
               }
             >
               <Show when={paymentMethodBreakdown().length > 1}>
-                <div style="display: flex; gap: 0.375rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+                <div class="payment-summary-strip">
                   <For each={paymentMethodBreakdown()}>
-                    {([method, total]) => (
-                      <span class={getPaymentBadgeClass(method)} style="font-size: 0.75rem;">
-                        {method}: <strong class="amount" style="margin-left: 0.25rem;">{formatRp(total)}</strong>
-                      </span>
+                    {([method, total], idx) => (
+                      <>
+                        <Show when={idx() > 0}>
+                          <span class="payment-summary-sep" aria-hidden="true">·</span>
+                        </Show>
+                        <span class="payment-summary-item">
+                          <span class="payment-summary-label">{method}:</span>{' '}
+                          <strong class="amount">{formatRp(total)}</strong>
+                        </span>
+                      </>
                     )}
                   </For>
                 </div>

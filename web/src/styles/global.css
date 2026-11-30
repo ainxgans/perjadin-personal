@@ -745,6 +745,21 @@ p {
   color: var(--text-primary);
 }
 
+.ledger-metric-cell[role="button"] {
+  border-radius: 10px;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.ledger-metric-cell[role="button"]:hover,
+.ledger-metric-cell[role="button"]:focus-visible {
+  background-color: var(--bg-canvas);
+  outline: none;
+}
+
+.ledger-metric-cell[role="button"]:focus-visible {
+  box-shadow: 0 0 0 2px var(--border-focus);
+}
+
 /* ------------------------------------------------------------- */
 /* TRIP LIST & GRID                                              */
 /* ------------------------------------------------------------- */
@@ -2102,7 +2117,7 @@ body:has(.modal-overlay) .fab {
 }
 
 .pie-center-sub {
-  font-size: 0.75rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   font-weight: 600;
   max-width: 100%;
@@ -2174,7 +2189,7 @@ body:has(.modal-overlay) .fab {
 }
 
 .pie-legend-pct {
-  font-size: 0.75rem;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -2182,4 +2197,272 @@ body:has(.modal-overlay) .fab {
   font-size: var(--text-sm);
   font-weight: 700;
   color: var(--text-primary);
+}
+
+/* ------------------------------------------------------------- */
+/* TRIP DETAIL REFINEMENTS                                       */
+/* ------------------------------------------------------------- */
+.detail-meta-list {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0.875rem;
+}
+
+.detail-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.4375rem 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.detail-meta-row:last-child {
+  border-bottom: none;
+}
+
+.detail-meta-key {
+  color: var(--text-muted);
+}
+
+.detail-meta-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  padding: 0.5rem 0 0.25rem 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.detail-utility-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+}
+
+.detail-utility-btn {
+  font-size: var(--text-sm);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.detail-utility-doc {
+  border-color: var(--sky-border);
+  color: var(--sky);
+  max-width: 100%;
+}
+
+.detail-utility-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.detail-note-block {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 0.75rem 0.875rem;
+  margin-bottom: 0.75rem;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.detail-note-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.detail-hero-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.detail-status-select {
+  width: auto;
+  min-width: 165px;
+  height: 34px;
+  padding: 0 0.625rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.detail-filter-tab {
+  width: auto;
+  padding: 0 0.75rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.payment-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  margin-bottom: 0.875rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.payment-summary-label {
+  color: var(--text-muted);
+}
+
+.payment-summary-sep {
+  color: var(--border-hover);
+}
+
+/* ------------------------------------------------------------- */
+/* ANALYTICS UNIFIED METRICS BAND                                */
+/* ------------------------------------------------------------- */
+.analytics-metrics-band {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .analytics-metrics-band {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem 1.5rem;
+    padding: 1.375rem 1.5rem;
+  }
+}
+
+.analytics-metric-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.analytics-metric-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.analytics-metric-val {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.analytics-metric-unit {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.analytics-metric-sub {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------- */
+/* DARK MODE (DEEP FOREST INK)                                   */
+/* ------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-canvas: #0d1512;
+    --bg-surface: #131f1a;
+    --bg-surface-elevated: #1b2b24;
+    --bg-surface-hover: #22352d;
+    --bg-input: #131f1a;
+
+    --border-subtle: #24372f;
+    --border-hover: #354f44;
+    --border-focus: #34d399;
+
+    --text-primary: #ecf3ef;
+    --text-secondary: #b7c9c0;
+    --text-muted: #8ea49a;
+    --text-inverted: #08120e;
+
+    --accent: #34d399;
+    --accent-hover: #10b981;
+    --accent-tint: rgba(52, 211, 153, 0.14);
+    --accent-border: rgba(52, 211, 153, 0.35);
+
+    --emerald: #34d399;
+    --emerald-bg: rgba(52, 211, 153, 0.14);
+    --emerald-border: rgba(52, 211, 153, 0.32);
+
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.14);
+    --amber-border: rgba(251, 191, 36, 0.32);
+
+    --rose: #fb7185;
+    --rose-bg: rgba(251, 113, 133, 0.14);
+    --rose-border: rgba(251, 113, 133, 0.32);
+
+    --sky: #60a5fa;
+    --sky-bg: rgba(96, 165, 250, 0.14);
+    --sky-border: rgba(96, 165, 250, 0.32);
+  }
+
+  .navbar-wrapper {
+    background: rgba(13, 21, 18, 0.88);
+  }
+
+  .bottom-dock {
+    background: rgba(19, 31, 26, 0.92);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* ------------------------------------------------------------- */
+/* PRINT STYLESHEET (CLEAN SPJ / TRIP SUMMARY EXPORT)            */
+/* ------------------------------------------------------------- */
+@media print {
+  body {
+    background: #ffffff;
+    color: #111c18;
+  }
+
+  .navbar-wrapper,
+  .bottom-dock-wrapper,
+  .floating-action-dock,
+  .detail-hero-actions,
+  .detail-utility-links,
+  .oneui-reach-space,
+  .toast-container {
+    display: none !important;
+  }
+
+  .page {
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .detail-hero-doppel,
+  .doppel-card,
+  .category-group-card {
+    border-color: #cbd5e1;
+    break-inside: avoid;
+  }
 }
