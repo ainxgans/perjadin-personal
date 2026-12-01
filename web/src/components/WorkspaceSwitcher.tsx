@@ -250,7 +250,7 @@ const WorkspaceSwitcher: Component = () => {
 
               <form onSubmit={handleCreateSubmit}>
                 <div style="margin-bottom: 1rem;">
-                  <label class="form-label" style="font-size: 0.75rem;">Nama Ruang Kerja</label>
+                  <label class="form-label" style="font-size: var(--text-sm);">Nama Ruang Kerja</label>
                   <input
                     type="text"
                     class="form-control"
@@ -263,7 +263,7 @@ const WorkspaceSwitcher: Component = () => {
                 </div>
 
                 <Show when={createError()}>
-                  <p class="text-rose" style="font-size: 0.75rem; margin-bottom: 0.75rem;">
+                  <p class="text-rose" style="font-size: var(--text-sm); margin-bottom: 0.75rem;">
                     {createError()}
                   </p>
                 </Show>
@@ -327,7 +327,7 @@ const WorkspaceSwitcher: Component = () => {
                 </div>
 
                 <Show when={joinError()}>
-                  <p class="text-rose" style="font-size: 0.75rem; margin-bottom: 0.75rem; text-align: center;">
+                  <p class="text-rose" style="font-size: var(--text-sm); margin-bottom: 0.75rem; text-align: center;">
                     {joinError()}
                   </p>
                 </Show>
@@ -375,7 +375,7 @@ const WorkspaceSwitcher: Component = () => {
                 <div style="font-size: 0.875rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.25rem;">
                   {activeWorkspace()?.nama}
                 </div>
-                <div style="font-size: 0.75rem; color: var(--text-muted);">
+                <div style="font-size: var(--text-sm); color: var(--text-muted);">
                   {isWorkspaceOwner() ? 'Anda adalah pemilik ruang kerja ini' : 'Anda adalah anggota ruang kerja ini'}
                 </div>
               </div>
@@ -428,15 +428,15 @@ const WorkspaceSwitcher: Component = () => {
                         <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden;">
                           <Show
                             when={m.avatar_url}
-                            fallback={<span class="collaborator-avatar" style="width: 24px; height: 24px; font-size: 0.6875rem;">{m.name.charAt(0).toUpperCase()}</span>}
+                            fallback={<span class="collaborator-avatar" style="width: 24px; height: 24px; font-size: var(--text-sm);">{m.name.charAt(0).toUpperCase()}</span>}
                           >
                             <img src={m.avatar_url} alt={m.name} class="collaborator-avatar" style="width: 24px; height: 24px;" />
                           </Show>
                           <div style="overflow: hidden;">
-                            <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">
+                            <div style="font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">
                               {m.name}
                             </div>
-                            <div style="font-size: 0.625rem; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">
+                            <div style="font-size: var(--text-sm); color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; overflow: hidden;">
                               {m.email}
                             </div>
                           </div>

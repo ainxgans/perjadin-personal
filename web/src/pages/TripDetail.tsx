@@ -29,12 +29,11 @@ import {
 import { formatDateIndo, formatTripDateIndo } from '../utils/date';
 import { formatRp } from '../store/privacy';
 
-const getPaymentBadgeClass = (method: string) => {
+const getPaymentTextClass = (method: string) => {
   const m = (method || '').toLowerCase();
-  if (m.includes('pribadi')) return 'badge badge-gray';
-  if (m.includes('koperasi')) return 'badge badge-green';
-  if (m.includes('talangan')) return 'badge badge-orange';
-  return 'badge badge-gray';
+  if (m.includes('koperasi')) return 'text-emerald';
+  if (m.includes('talangan')) return 'text-amber';
+  return '';
 };
 
 const TripDetail: Component = () => {
@@ -565,7 +564,7 @@ const TripDetail: Component = () => {
                                 <div class="expense-row-meta">
                                   <span>{formatDateIndo(exp.tanggal)}</span>
                                   <span>·</span>
-                                  <span class={getPaymentBadgeClass(exp.payment_method_nama)}>
+                                  <span class={getPaymentTextClass(exp.payment_method_nama)} style="font-weight: 600;">
                                     {exp.payment_method_nama}
                                   </span>
                                 </div>
@@ -573,7 +572,7 @@ const TripDetail: Component = () => {
                               <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <Show
                                   when={exp.jumlah > 0}
-                                  fallback={<span class="badge badge-orange">Nominal belum pasti</span>}
+                                  fallback={<span class="expense-pending-label">Nominal belum pasti</span>}
                                 >
                                   <span class="expense-row-amount amount">{formatRp(exp.jumlah)}</span>
                                 </Show>

@@ -14,10 +14,18 @@ interface CreatableSelectProps {
 const CreatableSelect: Component<CreatableSelectProps> = (props) => {
   const [isOpen, setIsOpen] = createSignal(false);
   const [searchTerm, setSearchTerm] = createSignal('');
+  const [activeIndex, setActiveIndex] = createSignal(-1);
   let containerRef: HTMLDivElement | undefined;
+  let listRef: HTMLDivElement | undefined;
 
   createEffect(() => {
     setSearchTerm(props.value || '');
+  });
+
+  createEffect(() => {
+    if (!isOpen()) {
+      setActiveIndex(-1);
+    }
   });
 
   const handleClickOutside = (e: MouseEvent) => {
@@ -104,14 +112,41 @@ const CreatableSelect: Component<CreatableSelectProps> = (props) => {
             setSearchTerm(e.currentTarget.value);
             props.onChange(e.currentTarget.value, undefined);
             setIsOpen(true);
+            setActiveIndex(0);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') setIsOpen(false);
+            const list = filtered();
+            if (e.key === 'Escape') {
+              setIsOpen(false);
+              return;
+            }
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (!isOpen()) setIsOpen(true);
+              if (list.length > 0) {
+                const next = activeIndex() < list.length - 1 ? activeIndex() + 1 : 0;
+                setActiveIndex(next);
+                const el = listRef?.querySelectorAll<HTMLButtonElement>('[data-option-idx]')[next];
+                el?.scrollIntoView({ block: 'nearest' });
+              }
+              return;
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (!isOpen()) setIsOpen(true);
+              if (list.length > 0) {
+                const prev = activeIndex() > 0 ? activeIndex() - 1 : list.length - 1;
+                setActiveIndex(prev);
+                const el = listRef?.querySelectorAll<HTMLButtonElement>('[data-option-idx]')[prev];
+                el?.scrollIntoView({ block: 'nearest' });
+              }
+              return;
+            }
             if (e.key === 'Enter') {
               e.preventDefault();
-              const list = filtered();
               if (list.length > 0) {
-                handleSelect(list[0]);
+                const idx = activeIndex() >= 0 && activeIndex() < list.length ? activeIndex() : 0;
+                handleSelect(list[idx]);
               } else {
                 handleCreateCustom();
               }
@@ -127,7 +162,9 @@ const CreatableSelect: Component<CreatableSelectProps> = (props) => {
 
       <Show when={isOpen()}>
         <div
+          ref={listRef}
           class="dropdown-popover"
+          role="listbox"
           style={{
             position: 'absolute',
             top: 'calc(100% + 4px)',
@@ -173,50 +210,59 @@ const CreatableSelect: Component<CreatableSelectProps> = (props) => {
             when={filtered().length > 0}
             fallback={
               !searchTerm().trim() ? (
-                <div style="padding: 0.75rem; text-align: center; color: var(--text-muted); font-size: 0.75rem;">
+                <div style="padding: 0.75rem; text-align: center; color: var(--text-muted); font-size: var(--text-sm);">
                   Ketik nama kota atau pilih dari daftar tarif wilayah
                 </div>
               ) : null
             }
           >
             <For each={filtered()}>
-              {(item) => {
-                const isSelected = props.value === item.display || props.value === item.title;
+              {(item, idx) => {
+                const isSelected = () => props.value === item.display || props.value === item.title;
+                const isHighlighted = () => activeIndex() === idx();
                 return (
                   <button
                     type="button"
+                    role="option"
+                    aria-selected={isSelected()}
+                    data-option-idx={idx()}
                     class="dropdown-item-btn"
                     onClick={() => handleSelect(item)}
+                    onMouseEnter={() => setActiveIndex(idx())}
                     style={{
                       width: '100%',
                       'text-align': 'left',
                       padding: '0.5rem 0.75rem',
                       border: 'none',
-                      background: isSelected ? 'var(--accent-tint)' : 'transparent',
-                      color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      'font-size': '0.8125rem',
+                      background: isSelected()
+                        ? 'var(--accent-tint)'
+                        : isHighlighted()
+                        ? 'var(--bg-canvas)'
+                        : 'transparent',
+                      color: isSelected() ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      'font-size': 'var(--text-sm)',
                       'border-radius': '8px',
                       cursor: 'pointer',
                       display: 'flex',
                       'align-items': 'center',
                       'justify-content': 'space-between',
-                      transition: 'background 0.15s ease',
+                      transition: 'background-color var(--dur-fast) var(--ease-out)',
                     }}
                   >
                     <div>
                       <div style="font-weight: 600; color: var(--text-primary);">
                         {item.title}
                         <Show when={item.title !== item.rate.provinsi}>
-                          <span style="font-weight: 400; color: var(--text-secondary); font-size: 0.75rem; margin-left: 0.375rem;">
+                          <span style="font-weight: 400; color: var(--text-secondary); font-size: var(--text-sm); margin-left: 0.375rem;">
                             ({item.rate.provinsi})
                           </span>
                         </Show>
                       </div>
-                      <div style="font-size: 0.6875rem; color: var(--text-muted);">
+                      <div style="font-size: var(--text-sm); color: var(--text-muted);">
                         Uang Harian: <span class="amount text-emerald">{formatRp(item.rate.uang_harian)}</span> / hari
                       </div>
                     </div>
-                    <Show when={isSelected}>
+                    <Show when={isSelected()}>
                       <CheckIcon size={14} class="text-sky" />
                     </Show>
                   </button>

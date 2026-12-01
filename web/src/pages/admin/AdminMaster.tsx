@@ -423,7 +423,7 @@ const SBMRateManager: Component<{
                 <div class="form-group" ref={provDropdownRef} style="position: relative;">
                   <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.375rem;">
                     <label for="provinsi" style="margin-bottom: 0;">Nama Provinsi</label>
-                    <span style="font-size: 0.6875rem; color: var(--text-muted);">Pilih terdaftar atau buat baru</span>
+                    <span style="font-size: var(--text-sm); color: var(--text-muted);">Pilih terdaftar atau buat baru</span>
                   </div>
                   <div style="position: relative;">
                     <input
@@ -461,13 +461,13 @@ const SBMRateManager: Component<{
                   {/* Dropdown Select-or-Create Options */}
                   <Show when={isProvOpen()}>
                     <div
-                      style="position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 100; max-height: 220px; overflow-y: auto; background: var(--bg-surface-elevated); border: 1px solid var(--border-hover); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,0.6);"
+                      style="position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 100; max-height: 220px; overflow-y: auto; background: var(--bg-surface); border: 1px solid var(--border-hover); border-radius: 12px; box-shadow: 0 12px 32px rgba(17, 28, 24, 0.14);"
                     >
                       <Show when={formProvinsi().trim() && !existingRateForInput()}>
                         <button
                           type="button"
                           onClick={() => setIsProvOpen(false)}
-                          style="width: 100%; text-align: left; padding: 0.625rem 0.875rem; background: var(--sky-bg); border: none; border-bottom: 1px solid var(--border-subtle); color: var(--sky); font-size: 0.8125rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.375rem;"
+                          style="width: 100%; text-align: left; padding: 0.625rem 0.875rem; background: var(--sky-bg); border: none; border-bottom: 1px solid var(--border-subtle); color: var(--sky); font-size: var(--text-sm); font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.375rem;"
                         >
                           <PlusIcon size={14} />
                           <span>Gunakan sebagai provinsi baru: "{formProvinsi().trim()}"</span>
@@ -477,7 +477,7 @@ const SBMRateManager: Component<{
                       <For
                         each={matchingProvinces()}
                         fallback={
-                          <div style="padding: 0.75rem; font-size: 0.8125rem; color: var(--text-muted); text-align: center;">
+                          <div style="padding: 0.75rem; font-size: var(--text-sm); color: var(--text-muted); text-align: center;">
                             Tidak ada provinsi cocok. Ketik untuk membuat baru.
                           </div>
                         }
@@ -486,15 +486,15 @@ const SBMRateManager: Component<{
                           <button
                             type="button"
                             onClick={() => handleSelectProvince(rate)}
-                            style={`width: 100%; text-align: left; padding: 0.5rem 0.875rem; display: flex; justify-content: space-between; align-items: center; border: none; background: ${formProvinsi().toLowerCase().trim() === rate.provinsi.toLowerCase() ? 'rgba(56, 189, 248, 0.12)' : 'transparent'}; color: var(--text-primary); cursor: pointer; border-bottom: 1px solid var(--border-subtle);`}
+                            style={`width: 100%; text-align: left; padding: 0.5rem 0.875rem; display: flex; justify-content: space-between; align-items: center; border: none; background: ${formProvinsi().toLowerCase().trim() === rate.provinsi.toLowerCase() ? 'var(--accent-tint)' : 'transparent'}; color: var(--text-primary); cursor: pointer; border-bottom: 1px solid var(--border-subtle);`}
                           >
                             <div>
-                              <div style="font-size: 0.8125rem; font-weight: 600;">{rate.provinsi}</div>
+                              <div style="font-size: var(--text-sm); font-weight: 600;">{rate.provinsi}</div>
                               <Show when={rate.ibukota}>
-                                <div style="font-size: 0.6875rem; color: var(--text-muted);">{rate.ibukota}</div>
+                                <div style="font-size: var(--text-sm); color: var(--text-muted);">{rate.ibukota}</div>
                               </Show>
                             </div>
-                            <div class="amount text-emerald" style="font-size: 0.75rem; font-weight: 700;">
+                            <div class="amount text-emerald" style="font-size: var(--text-sm); font-weight: 700;">
                               {formatRp(rate.uang_harian)}
                             </div>
                           </button>
@@ -506,14 +506,14 @@ const SBMRateManager: Component<{
                   {/* Informational Hint Tag */}
                   <Show when={existingRateForInput()}>
                     {(rate) => (
-                      <div style="font-size: 0.75rem; color: var(--sky); margin-top: 0.375rem; display: flex; align-items: center; gap: 0.25rem;">
+                      <div style="font-size: var(--text-sm); color: var(--sky); margin-top: 0.375rem; display: flex; align-items: center; gap: 0.25rem;">
                         <CheckIcon size={13} />
                         <span>Provinsi terdaftar — simpan untuk perbarui tarif ({formatRp(rate().uang_harian)}/hari)</span>
                       </div>
                     )}
                   </Show>
                   <Show when={formProvinsi().trim() && !existingRateForInput()}>
-                    <div style="font-size: 0.75rem; color: var(--emerald); margin-top: 0.375rem; display: flex; align-items: center; gap: 0.25rem;">
+                    <div style="font-size: var(--text-sm); color: var(--emerald); margin-top: 0.375rem; display: flex; align-items: center; gap: 0.25rem;">
                       <PlusIcon size={13} />
                       <span>Provinsi baru akan ditambahkan ke master tarif wilayah</span>
                     </div>
@@ -523,14 +523,14 @@ const SBMRateManager: Component<{
                 <div class="form-group">
                   <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.375rem;">
                     <label for="kota" style="margin-bottom: 0;">Daftar Kota / Kabupaten</label>
-                    <span style="font-size: 0.6875rem; color: var(--text-muted);">Ketik lalu tekan Enter</span>
+                    <span style="font-size: var(--text-sm); color: var(--text-muted);">Ketik lalu tekan Enter</span>
                   </div>
                   <ChipsInput
                     values={formKota}
                     onChange={setFormKota}
                     placeholder="Contoh: Bandung, Bogor, Bekasi..."
                   />
-                  <span style="font-size: 0.6875rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                  <span style="font-size: var(--text-sm); color: var(--text-muted); display: block; margin-top: 0.25rem;">
                     Daftar kota/kabupaten yang berlaku tarif uang harian provinsi ini
                   </span>
                 </div>
@@ -602,7 +602,7 @@ const AdminMaster: Component = () => {
           <h2 style="font-size: 1.125rem; font-weight: 800; color: var(--text-primary); margin: 0;">
             Master Data
           </h2>
-          <p style="font-size: 0.75rem; color: var(--text-muted); margin: 0;">
+          <p style="font-size: var(--text-sm); color: var(--text-muted); margin: 0;">
             Kategori, Pembayaran & Tarif Uang Harian Wilayah
           </p>
         </div>

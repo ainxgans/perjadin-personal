@@ -115,6 +115,7 @@ const Dashboard: Component = () => {
 
   return (
     <div class="page">
+      <h1 class="sr-only">Ringkasan dan Daftar Perjalanan Dinas</h1>
       {/* Top Financial Overview */}
       <Show when={dashboard()}>
         <div class="ledger-summary-band">

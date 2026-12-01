@@ -1,15 +1,10 @@
 import { Component, createSignal, createResource, createEffect, Show, For, onMount, onCleanup } from 'solid-js';
 import { getCategories, getPaymentMethods, createExpense, updateExpense, type Expense } from '../api';
 import { XIcon } from './Icons';
+import CurrencyInput from './CurrencyInput';
 
 const LAST_CAT_KEY = 'perjadin_last_category_id';
 const LAST_PM_KEY = 'perjadin_last_pm_id';
-
-const formatThousands = (raw: string) => {
-  const digits = raw.replace(/\D/g, '');
-  if (!digits) return '0';
-  return new Intl.NumberFormat('id-ID').format(parseInt(digits, 10));
-};
 
 const ExpenseForm: Component<{
   tripId: string;
@@ -202,28 +197,14 @@ const ExpenseForm: Component<{
           <div class="form-group">
             <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.375rem;">
               <label style="margin-bottom: 0;">Jumlah Nominal</label>
-              <span style="font-size: 0.75rem; color: var(--text-muted);">Default 0 (belum pasti)</span>
+              <span style="font-size: var(--text-sm); color: var(--text-muted);">Default 0 (belum pasti)</span>
             </div>
-            <div style="position: relative; display: flex; align-items: center;">
-              <span style="position: absolute; left: 0.875rem; font-size: 1rem; font-weight: 700; color: var(--text-muted); pointer-events: none;">
-                Rp
-              </span>
-              <input
-                class="form-control amount"
-                type="text"
-                inputMode="numeric"
-                value={formatThousands(jumlah())}
-                onInput={(e) => {
-                  const digits = e.currentTarget.value.replace(/\D/g, '');
-                  const normalized = digits.replace(/^0+(?=\d)/, '');
-                  const next = normalized || '0';
-                  setJumlah(next);
-                  e.currentTarget.value = formatThousands(next);
-                }}
-                placeholder="0"
-                style="padding-left: 2.75rem; font-size: 1.125rem; font-weight: 700;"
-              />
-            </div>
+            <CurrencyInput
+              large
+              value={jumlah()}
+              onInput={setJumlah}
+              placeholder="0"
+            />
           </div>
 
           <div class="form-group">

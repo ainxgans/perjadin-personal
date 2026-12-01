@@ -108,24 +108,18 @@ const AdminUsers: Component = () => {
 
       {/* Stats Row */}
       <Show when={users()}>
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.625rem; margin-bottom: 1rem;">
-          <div class="doppel-card">
-            <div class="doppel-inner" style="padding: 0.75rem;">
-              <div style="font-size: 0.6875rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">Total</div>
-              <div style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary);">{(users() || []).length}</div>
-            </div>
+        <div class="ledger-summary-band" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 1rem;">
+          <div class="ledger-metric-cell" style="border-top: none; padding-top: 0;">
+            <span class="ledger-metric-label">Total akun</span>
+            <span class="ledger-metric-val num">{(users() || []).length}</span>
           </div>
-          <div class="doppel-card">
-            <div class="doppel-inner" style="padding: 0.75rem;">
-              <div style="font-size: 0.6875rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">Admin</div>
-              <div class="text-amber" style="font-size: 1.25rem; font-weight: 800;">{totalAdmins()}</div>
-            </div>
+          <div class="ledger-metric-cell" style="border-top: none; padding-top: 0;">
+            <span class="ledger-metric-label">Admin</span>
+            <span class="ledger-metric-val num text-amber">{totalAdmins()}</span>
           </div>
-          <div class="doppel-card">
-            <div class="doppel-inner" style="padding: 0.75rem;">
-              <div style="font-size: 0.6875rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">User</div>
-              <div style="font-size: 1.25rem; font-weight: 800; color: var(--text-primary);">{(users() || []).filter((u) => u.role === 'user').length}</div>
-            </div>
+          <div class="ledger-metric-cell" style="border-top: none; padding-top: 0;">
+            <span class="ledger-metric-label">Pengguna</span>
+            <span class="ledger-metric-val num">{(users() || []).filter((u) => u.role === 'user').length}</span>
           </div>
         </div>
       </Show>
@@ -163,7 +157,7 @@ const AdminUsers: Component = () => {
 
       <div class="section-heading">
         <h2>Daftar Akun</h2>
-        <span style="font-size: 0.75rem; color: var(--text-muted);">
+        <span style="font-size: var(--text-sm); color: var(--text-muted);">
           {filteredUsers().length} user
         </span>
       </div>
@@ -196,12 +190,12 @@ const AdminUsers: Component = () => {
                         </Show>
                         <div>
                           <div style="display: flex; align-items: center; gap: 0.375rem; flex-wrap: wrap;">
-                            <span style="font-size: 0.875rem; font-weight: 700; color: var(--text-primary);">{u.name}</span>
+                            <span style="font-size: var(--text-body); font-weight: 700; color: var(--text-primary);">{u.name}</span>
                             <Show when={isCurrentUser()}>
-                              <span style="font-size: 0.6875rem; font-weight: 700; padding: 0.0625rem 0.375rem; background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle); border-radius: 4px; color: var(--text-muted);">Anda</span>
+                              <span style="font-size: var(--text-sm); font-weight: 600; color: var(--accent);">· Anda</span>
                             </Show>
                           </div>
-                          <div style="font-size: 0.75rem; color: var(--text-muted);">{u.email}</div>
+                          <div style="font-size: var(--text-sm); color: var(--text-muted);">{u.email}</div>
                         </div>
                       </div>
 
@@ -209,11 +203,11 @@ const AdminUsers: Component = () => {
                         <Show when={u.role === 'admin'}>
                           <ShieldIcon size={12} strokeWidth={2} />
                         </Show>
-                        {u.role.toUpperCase()}
+                        {u.role === 'admin' ? 'Admin' : 'User'}
                       </span>
                     </div>
 
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle); font-size: 0.75rem; color: var(--text-muted);">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-muted);">
                       <div>
                         <span>Perjalanan: </span>
                         <strong class="num" style="color: var(--text-primary);">{u.trip_count}</strong>
@@ -224,7 +218,7 @@ const AdminUsers: Component = () => {
                       <button
                         type="button"
                         class="btn btn-sm btn-outline"
-                        style={`font-size: 0.6875rem; padding: 0.2rem 0.625rem; min-height: 28px; ${isSoleAdmin() ? 'opacity: 0.4; cursor: not-allowed;' : ''}`}
+                        style={`font-size: var(--text-sm); padding: 0.25rem 0.625rem; min-height: 30px; ${isSoleAdmin() ? 'opacity: 0.4; cursor: not-allowed;' : ''}`}
                         disabled={loadingId() === u.id || isSoleAdmin()}
                         title={isSoleAdmin() ? 'Admin tunggal tidak dapat didemosi' : undefined}
                         onClick={() => !isSoleAdmin() && handleRoleToggle(u)}
@@ -298,7 +292,7 @@ const AdminUsers: Component = () => {
                 </select>
               </div>
 
-              <p style="font-size: 0.75rem; color: var(--text-muted); margin-bottom: 1rem; line-height: 1.4;">
+              <p style="font-size: var(--text-sm); color: var(--text-muted); margin-bottom: 1rem; line-height: 1.45;">
                 Pengguna akan langsung terdaftar dan dapat diundang ke perjalanan dinas. Saat mereka login pertama kali dengan Google menggunakan email ini, akun akan otomatis tertaut.
               </p>
 

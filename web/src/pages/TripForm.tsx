@@ -3,6 +3,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createTrip, updateTrip, getTrip, getSBMRates, parseDocument, type SBMRate } from '../api';
 import { ArrowLeftIcon, UploadIcon, FileTextIcon, TrashIcon, CheckIcon } from '../components/Icons';
 import CreatableSelect from '../components/CreatableSelect';
+import CurrencyInput from '../components/CurrencyInput';
 import { formatRp } from '../store/privacy';
 
 const TripForm: Component = () => {
@@ -25,6 +26,7 @@ const TripForm: Component = () => {
   const [dokumenUrl, setDokumenUrl] = createSignal<string | null>(null);
   const [dokumenNama, setDokumenNama] = createSignal<string | null>(null);
   const [parseLoading, setParseLoading] = createSignal(false);
+  const [isDragOver, setIsDragOver] = createSignal(false);
   const [parseSuccessMsg, setParseSuccessMsg] = createSignal('');
   const [catatan, setCatatan] = createSignal('');
   const [status, setStatus] = createSignal('berlangsung');
@@ -32,26 +34,7 @@ const TripForm: Component = () => {
   const [dibayar, setDibayar] = createSignal('');
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
-
-  if (isEdit) {
-    getTrip(params.id!).then((t) => {
-      setNama(t.nama);
-      setTujuan(t.tujuan);
-      if (t.lokasi_acara) setLokasiAcara(t.lokasi_acara);
-      setMulai(t.tanggal_mulai);
-      setSelesai(t.tanggal_selesai);
-      if (t.uang_dinas != null) setUangDinas(String(t.uang_dinas));
-      if (t.nominal_monita != null) setNominalMonita(String(t.nominal_monita));
-      if (t.estimasi_transport != null) setEstimasiTransport(String(t.estimasi_transport));
-      if (t.dokumen_url) setDokumenUrl(t.dokumen_url);
-      if (t.dokumen_nama) setDokumenNama(t.dokumen_nama);
-      if (t.link_monita) setLinkMonita(t.link_monita);
-      if (t.catatan) setCatatan(t.catatan);
-      if (t.tanggal_dibayar) setDibayar(t.tanggal_dibayar);
-      if (t.status) setStatus(t.status);
-      if (t.settlement_note) setSettlementNote(t.settlement_note);
-    });
-  }
+  const [initialLoading, setInitialLoading] = createSignal(isEdit);
 
   const tripDays = () => {
     if (!mulai() || !selesai()) return 0;
@@ -123,7 +106,33 @@ const TripForm: Component = () => {
   };
 
   onMount(async () => {
-    if (isEdit || !('caches' in window)) return;
+    if (isEdit) {
+      try {
+        const t = await getTrip(params.id!);
+        setNama(t.nama);
+        setTujuan(t.tujuan);
+        if (t.lokasi_acara) setLokasiAcara(t.lokasi_acara);
+        setMulai(t.tanggal_mulai);
+        setSelesai(t.tanggal_selesai);
+        if (t.uang_dinas != null) setUangDinas(String(t.uang_dinas));
+        if (t.nominal_monita != null) setNominalMonita(String(t.nominal_monita));
+        if (t.estimasi_transport != null) setEstimasiTransport(String(t.estimasi_transport));
+        if (t.dokumen_url) setDokumenUrl(t.dokumen_url);
+        if (t.dokumen_nama) setDokumenNama(t.dokumen_nama);
+        if (t.link_monita) setLinkMonita(t.link_monita);
+        if (t.catatan) setCatatan(t.catatan);
+        if (t.tanggal_dibayar) setDibayar(t.tanggal_dibayar);
+        if (t.status) setStatus(t.status);
+        if (t.settlement_note) setSettlementNote(t.settlement_note);
+      } catch (err: any) {
+        setError(err?.message || 'Gagal memuat data perjalanan');
+      } finally {
+        setInitialLoading(false);
+      }
+      return;
+    }
+
+    if (!('caches' in window)) return;
     try {
       const cache = await caches.open('perjadin-share-target');
       const res = await cache.match('/_shared_pdf');
@@ -218,106 +227,121 @@ const TripForm: Component = () => {
 
       <div class="doppel-card">
         <div class="doppel-inner">
-          <form onSubmit={handleSubmit}>
-            {/* Import PDF Surat Tugas / Undangan */}
-            <div style="margin-bottom: 1.25rem;">
-              <input
-                id="doc-upload-input"
-                type="file"
-                accept=".pdf,application/pdf"
-                style="display: none;"
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  if (f) handleFileUpload(f);
-                  e.currentTarget.value = '';
-                }}
-              />
-
-              <Show
-                when={dokumenUrl()}
-                fallback={
-                  <div
-                    id="dropzone-doc"
-                    style={{
-                      border: '1px dashed var(--border-subtle)',
-                      'border-radius': '10px',
-                      padding: '1rem',
-                      'text-align': 'center',
-                      background: 'rgba(255, 255, 255, 0.02)',
-                      cursor: parseLoading() ? 'wait' : 'pointer',
-                      transition: 'all 0.15s ease',
-                    }}
-                    onClick={() => !parseLoading() && document.getElementById('doc-upload-input')?.click()}
-                  >
-                    <Show when={parseLoading()} fallback={
-                      <div style="display: flex; flex-direction: column; align-items: center; gap: 0.375rem;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem; color: var(--sky); font-size: 0.8125rem; font-weight: 600;">
-                          <UploadIcon size={16} />
-                          <span>Import dari Surat Tugas / Undangan (PDF)</span>
-                        </div>
-                        <div style="font-size: 0.6875rem; color: var(--text-muted);">
-                          Deteksi otomatis agenda, lokasi, dan tanggal dinas
-                        </div>
-                      </div>
-                    }>
-                      <div style="font-size: 0.8125rem; color: var(--sky); font-weight: 600;">
-                        Sedang membaca dan menganalisis naskah dinas...
-                      </div>
-                    </Show>
-                  </div>
-                }
-              >
-                <div
-                  style={{
-                    border: '1px solid rgba(56, 189, 248, 0.3)',
-                    'border-radius': '10px',
-                    padding: '0.625rem 0.875rem',
-                    background: 'rgba(56, 189, 248, 0.06)',
-                    display: 'flex',
-                    'align-items': 'center',
-                    'justify-content': 'space-between',
-                    gap: '0.75rem',
+          <Show
+            when={!initialLoading()}
+            fallback={
+              <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div class="skeleton" style="height: 68px; width: 100%;" />
+                <div class="skeleton" style="height: 44px; width: 100%;" />
+                <div class="skeleton" style="height: 44px; width: 100%;" />
+                <div class="skeleton" style="height: 44px; width: 100%;" />
+              </div>
+            }
+          >
+            <form onSubmit={handleSubmit}>
+              {/* Import PDF Surat Tugas / Undangan */}
+              <div style="margin-bottom: 1.25rem;">
+                <input
+                  id="doc-upload-input"
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  style="display: none;"
+                  onChange={(e) => {
+                    const f = e.currentTarget.files?.[0];
+                    if (f) handleFileUpload(f);
+                    e.currentTarget.value = '';
                   }}
+                />
+
+                <Show
+                  when={dokumenUrl()}
+                  fallback={
+                    <div
+                      id="dropzone-doc"
+                      role="button"
+                      tabIndex={0}
+                      class={`pdf-dropzone ${isDragOver() ? 'drag-over' : ''} ${parseLoading() ? 'loading' : ''}`}
+                      onClick={() => !parseLoading() && document.getElementById('doc-upload-input')?.click()}
+                      onKeyDown={(e) => {
+                        if ((e.key === 'Enter' || e.key === ' ') && !parseLoading()) {
+                          e.preventDefault();
+                          document.getElementById('doc-upload-input')?.click();
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!parseLoading()) setIsDragOver(true);
+                      }}
+                      onDragLeave={() => setIsDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(false);
+                        if (parseLoading()) return;
+                        const file = e.dataTransfer?.files?.[0];
+                        if (file) handleFileUpload(file);
+                      }}
+                    >
+                      <Show
+                        when={parseLoading()}
+                        fallback={
+                          <div class="pdf-dropzone-inner">
+                            <div class="pdf-dropzone-title">
+                              <UploadIcon size={16} />
+                              <span>Import dari Surat Tugas / Undangan (PDF)</span>
+                            </div>
+                            <div class="pdf-dropzone-sub">
+                              Klik atau seret file PDF untuk deteksi otomatis agenda, lokasi, dan tanggal dinas
+                            </div>
+                          </div>
+                        }
+                      >
+                        <div class="pdf-dropzone-title">
+                          Sedang membaca dan menganalisis naskah dinas...
+                        </div>
+                      </Show>
+                    </div>
+                  }
                 >
-                  <div style="display: flex; align-items: center; gap: 0.5rem; min-width: 0;">
-                    <FileTextIcon size={16} class="text-sky" />
-                    <div style="font-size: 0.8125rem; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                      {dokumenNama() || 'Dokumen Terlampir (PDF)'}
+                  <div class="pdf-attached-box">
+                    <div class="pdf-attached-info">
+                      <FileTextIcon size={16} class="text-sky" />
+                      <div class="pdf-attached-name">
+                        {dokumenNama() || 'Dokumen Terlampir (PDF)'}
+                      </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.375rem; flex-shrink: 0;">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-ghost"
+                        style="font-size: var(--text-sm); padding: 0.25rem 0.5rem;"
+                        onClick={() => document.getElementById('doc-upload-input')?.click()}
+                      >
+                        Ganti
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-icon-subtle"
+                        style="color: var(--rose);"
+                        onClick={() => {
+                          setDokumenUrl(null);
+                          setDokumenNama(null);
+                          setParseSuccessMsg('');
+                        }}
+                        aria-label="Hapus Dokumen"
+                      >
+                        <TrashIcon size={14} />
+                      </button>
                     </div>
                   </div>
-                  <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-ghost"
-                      style="font-size: 0.6875rem; padding: 0.25rem 0.5rem;"
-                      onClick={() => document.getElementById('doc-upload-input')?.click()}
-                    >
-                      Ganti
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-icon-subtle"
-                      style="color: var(--rose);"
-                      onClick={() => {
-                        setDokumenUrl(null);
-                        setDokumenNama(null);
-                        setParseSuccessMsg('');
-                      }}
-                      aria-label="Hapus Dokumen"
-                    >
-                      <TrashIcon size={14} />
-                    </button>
-                  </div>
-                </div>
-              </Show>
+                </Show>
 
-              <Show when={parseSuccessMsg()}>
-                <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--emerald); display: flex; align-items: center; gap: 0.375rem;">
-                  <CheckIcon size={14} />
-                  <span>{parseSuccessMsg()}</span>
-                </div>
-              </Show>
-            </div>
+                <Show when={parseSuccessMsg()}>
+                  <div style="margin-top: 0.5rem; font-size: var(--text-sm); color: var(--emerald); display: flex; align-items: center; gap: 0.375rem;">
+                    <CheckIcon size={14} />
+                    <span>{parseSuccessMsg()}</span>
+                  </div>
+                </Show>
+              </div>
 
             <div class="form-group">
               <label for="nama">Nama Perjalanan</label>
@@ -389,78 +413,59 @@ const TripForm: Component = () => {
               fallback={
                 <div class="form-group">
                   <label for="estimasiTransport">Estimasi Transport (Taksi / Tiket, Opsional)</label>
-                  <input
+                  <CurrencyInput
                     id="estimasiTransport"
-                    type="number"
-                    class="form-control amount"
+                    allowEmpty
                     value={estimasiTransport()}
-                    onInput={(e) => setEstimasiTransport(e.currentTarget.value)}
+                    onInput={setEstimasiTransport}
                     placeholder="0"
-                    min="0"
                   />
                 </div>
               }
             >
               {(est) => (
-                <div
-                  style={{
-                    background: 'rgba(56, 189, 248, 0.05)',
-                    border: '1px solid rgba(56, 189, 248, 0.25)',
-                    'border-radius': '12px',
-                    padding: '0.875rem 1rem',
-                    'margin-bottom': '1rem',
-                    display: 'flex',
-                    'flex-direction': 'column',
-                    gap: '0.625rem',
-                  }}
-                >
-                  <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <div style="font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; color: var(--sky); letter-spacing: 0.05em;">
-                      Kalkulator Pagu Monita
-                    </div>
-                    <span style="font-size: 0.6875rem; color: var(--text-muted); font-weight: 600;">
-                      {est().rate.provinsi}
-                    </span>
+                <div class="sbm-calculator-box">
+                  <div class="sbm-calculator-header">
+                    <span class="sbm-calculator-title">Kalkulator Pagu Monita</span>
+                    <span class="sbm-calculator-region">{est().rate.provinsi}</span>
                   </div>
 
-                  <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 0.8125rem;">
+                  <div class="sbm-calculator-row">
                     <span style="color: var(--text-secondary);">
                       Uang Harian ({est().days} hari × {formatRp(est().rate.uang_harian)})
                     </span>
                     <strong class="amount text-emerald">{formatRp(est().total)}</strong>
                   </div>
 
-                  <div style="display: flex; flex-direction: column; gap: 0.25rem;">
-                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
-                      <label for="calc-transport" style="font-size: 0.8125rem; color: var(--text-secondary); margin: 0; flex: 1;">
+                  <div style="display: flex; flex-direction: column; gap: 0.375rem;">
+                    <div class="sbm-transport-row">
+                      <label for="calc-transport" style="font-size: var(--text-sm); color: var(--text-secondary); margin: 0; flex: 1;">
                         Uang Transport PP (per perjalanan)
                       </label>
-                      <input
+                      <CurrencyInput
                         id="calc-transport"
-                        type="number"
-                        class="form-control amount"
-                        style="width: 150px; padding: 0.25rem 0.5rem; font-size: 0.8125rem; height: 34px; text-align: right;"
-                        placeholder="0"
-                        min="0"
+                        allowEmpty
+                        compact
                         value={estimasiTransport()}
-                        onInput={(e) => setEstimasiTransport(e.currentTarget.value)}
+                        onInput={setEstimasiTransport}
+                        placeholder="0"
                       />
                     </div>
                     <Show
                       when={est().rate.uang_transport > 0}
                       fallback={
-                        <span style="font-size: 0.8125rem; color: var(--text-muted);">
+                        <span style="font-size: var(--text-sm); color: var(--text-muted);">
                           Tarif master transport belum diatur (bisa diisi manual).
                         </span>
                       }
                     >
-                      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.8125rem; color: var(--text-muted);">
+                      <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--text-sm); color: var(--text-muted);">
                         <span>Master PP: {formatRp(est().rate.uang_transport)}</span>
                         <Show when={Number(estimasiTransport() || 0) !== est().rate.uang_transport}>
                           <button
                             type="button"
                             class="btn btn-sm btn-outline"
-                            style="min-height: 26px; padding: 0.125rem 0.5rem;"
+                            style="min-height: 28px; padding: 0.125rem 0.625rem;"
                             onClick={() => setEstimasiTransport(String(est().rate.uang_transport))}
                           >
                             Pakai tarif master
@@ -470,17 +475,16 @@ const TripForm: Component = () => {
                     </Show>
                   </div>
 
-                  <div style="border-top: 1px dashed var(--border-subtle); padding-top: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                  <div class="sbm-calculator-footer">
                     <div>
-                      <div style="font-size: 0.6875rem; color: var(--text-muted);">Total Pagu Estimasi:</div>
-                      <div class="amount text-sky" style="font-size: 1rem; font-weight: 800;">
+                      <div style="font-size: var(--text-sm); color: var(--text-muted);">Total Pagu Estimasi</div>
+                      <div class="amount text-sky" style="font-size: var(--text-heading); font-weight: 800;">
                         {formatRp(totalPaguEstimasi())}
                       </div>
                     </div>
                     <button
                       type="button"
                       class="btn btn-sm btn-primary"
-                      style="font-size: 0.75rem; font-weight: 700; padding: 0.375rem 0.75rem;"
                       onClick={() => setNominalMonita(String(totalPaguEstimasi()))}
                     >
                       Gunakan sebagai Pagu Monita
@@ -509,27 +513,23 @@ const TripForm: Component = () => {
 
             <div class="form-group">
               <label for="nominalMonita">Nominal Monita (Pagu Kotor / Estimasi, Opsional)</label>
-              <input
+              <CurrencyInput
                 id="nominalMonita"
-                type="number"
-                class="form-control amount"
+                allowEmpty
                 value={nominalMonita()}
-                onInput={(e) => setNominalMonita(e.currentTarget.value)}
+                onInput={setNominalMonita}
                 placeholder="0"
-                min="0"
               />
             </div>
 
             <div class="form-group">
               <label for="uangDinas">Uang Dinas Diterima (Pagu Bersih Masuk Rekening, Opsional)</label>
-              <input
+              <CurrencyInput
                 id="uangDinas"
-                type="number"
-                class="form-control amount"
+                allowEmpty
                 value={uangDinas()}
-                onInput={(e) => setUangDinas(e.currentTarget.value)}
+                onInput={setUangDinas}
                 placeholder="0"
-                min="0"
               />
             </div>
 
@@ -593,6 +593,7 @@ const TripForm: Component = () => {
               </button>
             </div>
           </form>
+          </Show>
         </div>
       </div>
     </div>
