@@ -2,7 +2,7 @@ import { Component, createSignal, createResource, createEffect, onMount, onClean
 import { A } from '@solidjs/router';
 import { getDashboard, getTrips, type Trip } from '../api';
 import StatusBadge from '../components/StatusBadge';
-import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, XIcon } from '../components/Icons';
+import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, XIcon, DownloadIcon } from '../components/Icons';
 import { formatRp } from '../store/privacy';
 import { getTripDays } from '../utils/date';
 
@@ -36,10 +36,21 @@ const Dashboard: Component = () => {
   const PAGE_SIZE = 10;
   const savedView = typeof window !== 'undefined' ? localStorage.getItem('perjadin_view_mode') : null;
   const [searchQuery, setSearchQuery] = createSignal('');
+  const [selectedYear, setSelectedYear] = createSignal<string>('');
   const [statusFilter, setStatusFilter] = createSignal<string>('all');
   const [prosesSubFilter, setProsesSubFilter] = createSignal<'all' | 'selesai' | 'diajukan'>('all');
   const [viewMode, setViewMode] = createSignal<'grid' | 'list'>(savedView === 'list' ? 'list' : 'grid');
   const [currentPage, setCurrentPage] = createSignal(1);
+
+  const availableYears = () => {
+    const years = new Set<string>();
+    for (const t of trips() || []) {
+      if (t.tanggal_mulai && t.tanggal_mulai.length >= 4) {
+        years.add(t.tanggal_mulai.slice(0, 4));
+      }
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  };
 
   const changeViewMode = (mode: 'grid' | 'list') => {
     setViewMode(mode);
@@ -52,6 +63,7 @@ const Dashboard: Component = () => {
 
   createEffect(() => {
     searchQuery();
+    selectedYear();
     statusFilter();
     prosesSubFilter();
     setCurrentPage(1);
@@ -60,13 +72,18 @@ const Dashboard: Component = () => {
   const filteredTrips = () => {
     const list = trips() || [];
     const query = searchQuery().toLowerCase().trim();
+    const year = selectedYear();
     const status = statusFilter();
 
     return list.filter((t) => {
+      const matchYear = !year || (t.tanggal_mulai || '').startsWith(year);
+
       const matchSearch =
         !query ||
         t.nama.toLowerCase().includes(query) ||
-        t.tujuan.toLowerCase().includes(query);
+        t.tujuan.toLowerCase().includes(query) ||
+        (t.lokasi_acara || '').toLowerCase().includes(query) ||
+        (t.catatan || '').toLowerCase().includes(query);
 
       const matchStatus =
         status === 'all'
@@ -79,7 +96,7 @@ const Dashboard: Component = () => {
             : t.status === prosesSubFilter()
           : t.status === status;
 
-      return matchSearch && matchStatus;
+      return matchYear && matchSearch && matchStatus;
     });
   };
 
@@ -103,6 +120,58 @@ const Dashboard: Component = () => {
     if (trip.uang_bersih != null) return trip.uang_bersih;
     if (trip.uang_dinas != null) return trip.uang_dinas - getPersonalExpense(trip);
     return null;
+  };
+
+  const handleExportCsv = () => {
+    const rows = filteredTrips();
+    if (rows.length === 0) return;
+    const esc = (val: string | number | null | undefined) => {
+      const s = val == null ? '' : String(val);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = [
+      'Nama Perjalanan',
+      'Tujuan',
+      'Lokasi Acara',
+      'Tanggal Mulai',
+      'Tanggal Selesai',
+      'Status',
+      'Estimasi Monita',
+      'Masuk Rekening',
+      'Pengeluaran Pribadi',
+      'Dibayar Koperasi',
+      'Uang Bersih',
+      'Tanggal Dibayar',
+    ];
+    const lines = [
+      header.join(','),
+      ...rows.map((t) => {
+        const net = getNetIncome(t);
+        return [
+          esc(t.nama),
+          esc(t.tujuan),
+          esc(t.lokasi_acara),
+          esc(t.tanggal_mulai),
+          esc(t.tanggal_selesai),
+          esc(t.status),
+          esc(t.nominal_monita),
+          esc(t.uang_dinas),
+          esc(getPersonalExpense(t)),
+          esc(t.talangan_koperasi ?? 0),
+          esc(net),
+          esc(t.tanggal_dibayar),
+        ].join(',');
+      }),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `perjadin-rekap${selectedYear() ? '-' + selectedYear() : ''}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -146,27 +215,42 @@ const Dashboard: Component = () => {
       {/* Search & Connected Segmented Status Filter */}
       <div id="trip-list-section" class="search-filter-box">
         <div class="search-filter-row">
-          <div class="search-input-wrap">
-            <span class="search-input-icon">
-              <SearchIcon size={16} />
-            </span>
-            <input
-              class="form-control"
-              placeholder="Cari perjalanan atau kota tujuan..."
-              value={searchQuery()}
-              onInput={(e) => setSearchQuery(e.currentTarget.value)}
-              style={searchQuery() ? 'padding-right: 2.5rem;' : undefined}
-            />
-            <Show when={searchQuery()}>
-              <button
-                type="button"
-                class="search-clear-btn"
-                onClick={() => setSearchQuery('')}
-                aria-label="Hapus kata kunci"
-                title="Hapus"
+          <div class="search-controls-left">
+            <div class="search-input-wrap">
+              <span class="search-input-icon">
+                <SearchIcon size={16} />
+              </span>
+              <input
+                class="form-control"
+                placeholder="Cari perjalanan, kota, lokasi, atau catatan..."
+                value={searchQuery()}
+                onInput={(e) => setSearchQuery(e.currentTarget.value)}
+                style={searchQuery() ? 'padding-right: 2.5rem;' : undefined}
+              />
+              <Show when={searchQuery()}>
+                <button
+                  type="button"
+                  class="search-clear-btn"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Hapus kata kunci"
+                  title="Hapus"
+                >
+                  <XIcon size={14} />
+                </button>
+              </Show>
+            </div>
+            <Show when={availableYears().length > 1}>
+              <select
+                class="form-control dashboard-year-select"
+                aria-label="Filter tahun perjalanan"
+                value={selectedYear()}
+                onChange={(e) => setSelectedYear(e.currentTarget.value)}
               >
-                <XIcon size={14} />
-              </button>
+                <option value="">Semua thn</option>
+                <For each={availableYears()}>
+                  {(yr) => <option value={yr}>{yr}</option>}
+                </For>
+              </select>
             </Show>
           </div>
 
@@ -263,6 +347,18 @@ const Dashboard: Component = () => {
           </span>
         </div>
         <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <Show when={filteredTrips().length > 0}>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              onClick={handleExportCsv}
+              title="Unduh rekap CSV sesuai filter"
+              aria-label="Export rekap CSV"
+            >
+              <DownloadIcon size={14} />
+              <span>CSV</span>
+            </button>
+          </Show>
           <div class="view-toggle-group" role="group" aria-label="Mode tampilan daftar">
             <button
               type="button"

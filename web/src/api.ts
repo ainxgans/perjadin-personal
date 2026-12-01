@@ -175,6 +175,27 @@ export interface AnalyticsData {
 const inflightGets = new Map<string, Promise<any>>();
 const masterCache = new Map<string, { data: any; expiresAt: number }>();
 const MASTER_CACHE_TTL_MS = 5 * 60 * 1000;
+const dataCache = new Map<string, { data: any; expiresAt: number }>();
+const DATA_CACHE_TTL_MS = 30 * 1000;
+
+function shouldCacheGetPath(path: string): boolean {
+  return (
+    path === '/api/dashboard' ||
+    path === '/api/trips' ||
+    path.startsWith('/api/trips/') ||
+    path.startsWith('/api/analytics')
+  );
+}
+
+export function invalidateDataCache(prefix?: string) {
+  if (!prefix) {
+    dataCache.clear();
+    return;
+  }
+  for (const key of dataCache.keys()) {
+    if (key.includes(prefix)) dataCache.delete(key);
+  }
+}
 
 function cachedMasterFetch<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
   const cached = masterCache.get(key);
@@ -218,6 +239,13 @@ async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
 
   const method = (opts?.method || 'GET').toUpperCase();
   const dedupKey = method === 'GET' ? `${activeWsId || ''}:${path}` : '';
+  const canCache = method === 'GET' && shouldCacheGetPath(path);
+  if (canCache) {
+    const cached = dataCache.get(dedupKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.data as T);
+    }
+  }
   if (dedupKey) {
     const existing = inflightGets.get(dedupKey);
     if (existing) return existing as Promise<T>;
@@ -233,9 +261,16 @@ async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.error || `HTTP ${res.status}`);
     }
+    if (method !== 'GET') {
+      invalidateDataCache();
+    }
     if (res.status === 204) return undefined as T;
     const json = await res.json();
-    return json.data !== undefined ? json.data : json;
+    const result = json.data !== undefined ? json.data : json;
+    if (canCache) {
+      dataCache.set(dedupKey, { data: result, expiresAt: Date.now() + DATA_CACHE_TTL_MS });
+    }
+    return result;
   };
 
   if (!dedupKey) return run();
@@ -278,9 +313,15 @@ export const deleteTrip = (id: string) => apiFetch<void>(`/api/trips/${id}`, { m
 export const parseDocument = async (file: File): Promise<ParseDocumentResult> => {
   const formData = new FormData();
   formData.append('file', file);
+  const activeWsId = typeof localStorage !== 'undefined' ? localStorage.getItem('active_workspace_id') : null;
+  const headers: Record<string, string> = {};
+  if (activeWsId) {
+    headers['X-Workspace-ID'] = activeWsId;
+  }
   const res = await fetch('/api/trips/parse-document', {
     method: 'POST',
     credentials: 'same-origin',
+    headers,
     body: formData,
   });
   if (!res.ok) {

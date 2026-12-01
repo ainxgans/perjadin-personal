@@ -73,3 +73,27 @@ func TestDashboard_PemasukanBulanLalu(t *testing.T) {
 		t.Errorf("expected pemasukan_bulan_lalu=3000000, got %d", pemasukan)
 	}
 }
+
+func TestDashboard_EstimasiBelumCair(t *testing.T) {
+	cleanupTestData(t)
+	userID := createTestUser(t, "google-user-est", "userest@test.com", "user")
+	cookie := authCookie(t, userID, "user")
+	handler := setupDashboardRoutes()
+
+	// Unpaid trip with nominal_monita -> included
+	testDB.Exec(`INSERT INTO trips (user_id, nama, tujuan, tanggal_mulai, tanggal_selesai, status, nominal_monita)
+		VALUES ($1, 'Unpaid', 'Bogor', '2026-11-01', '2026-11-02', 'diajukan', 1500000)`, userID)
+	// Trip where uang_dinas already entered even if status not yet lunas -> excluded
+	testDB.Exec(`INSERT INTO trips (user_id, nama, tujuan, tanggal_mulai, tanggal_selesai, status, nominal_monita, uang_dinas)
+		VALUES ($1, 'AlreadyPaid', 'Bandung', '2026-11-05', '2026-11-06', 'diajukan', 2000000, 1800000)`, userID)
+
+	rec := doRequest(t, handler, "GET", "/api/dashboard", "", cookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	data := parseJSON(t, rec)["data"].(map[string]interface{})
+	est := int64(data["estimasi_belum_cair"].(float64))
+	if est != 1500000 {
+		t.Errorf("expected estimasi_belum_cair=1500000, got %d", est)
+	}
+}

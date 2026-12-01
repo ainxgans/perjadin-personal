@@ -1,6 +1,6 @@
 import { Component, createSignal, onMount, onCleanup, createEffect, Show, lazy } from 'solid-js';
 import { Router, Route, useNavigate, useLocation, type RouteSectionProps } from '@solidjs/router';
-import { getMe, type User } from './api';
+import { getMe, invalidateDataCache, type User } from './api';
 import { refreshWorkspaces, clearWorkspaceState } from './store/workspace';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
@@ -183,6 +183,7 @@ const Layout: Component<RouteSectionProps> = (props) => {
       } else if (shouldRefresh) {
         setIsRefreshing(true);
         setReachOffset(REACH_MAX_DROP);
+        invalidateDataCache();
         window.dispatchEvent(new CustomEvent('perjadin:refresh'));
         setTimeout(() => {
           setIsRefreshing(false);
@@ -270,7 +271,13 @@ const App: Component = () => {
       const u = await getMe();
       setUser(u);
       if (u) {
-        await refreshWorkspaces();
+        const hasCachedWs = typeof localStorage !== 'undefined' && !!localStorage.getItem('active_workspace_id');
+        if (hasCachedWs) {
+          // Allow protected pages to start fetching immediately in parallel with workspace sync
+          void refreshWorkspaces();
+        } else {
+          await refreshWorkspaces();
+        }
       }
     } catch {
       setUser(null);

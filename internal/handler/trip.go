@@ -295,6 +295,7 @@ func GetTrip(db *sql.DB) http.HandlerFunc {
 
 		var trip model.Trip
 		var totalExpense, pengeluaranPribadi, talanganKoperasi int64
+		var talanganCount int
 		var tripOwnerID string
 		var ownerName string
 
@@ -303,6 +304,7 @@ func GetTrip(db *sql.DB) http.HandlerFunc {
 				COALESCE(SUM(e.jumlah), 0),
 				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0),
 				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%talangan%' THEN 1 ELSE 0 END), 0),
 				t.user_id,
 				u.name as owner_name
 			FROM trips t
@@ -316,7 +318,7 @@ func GetTrip(db *sql.DB) http.HandlerFunc {
 			&trip.Status, &trip.UangDinas, &trip.NominalMonita, &trip.TanggalDibayar,
 			&trip.Catatan, &trip.LinkMonita, &trip.SettlementNote,
 			&trip.EstimasiTransport, &trip.DokumenURL, &trip.DokumenNama, &trip.CreatedAt, &trip.UpdatedAt,
-			&totalExpense, &pengeluaranPribadi, &talanganKoperasi,
+			&totalExpense, &pengeluaranPribadi, &talanganKoperasi, &talanganCount,
 			&tripOwnerID, &ownerName)
 
 		if err != nil {
@@ -324,7 +326,9 @@ func GetTrip(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		writeJSON(w, http.StatusOK, map[string]interface{}{"data": tripToResponse(trip, totalExpense, pengeluaranPribadi, talanganKoperasi, isOwner, ownerName, 0)})
+		resp := tripToResponse(trip, totalExpense, pengeluaranPribadi, talanganKoperasi, isOwner, ownerName, 0)
+		resp.TalanganCount = talanganCount
+		writeJSON(w, http.StatusOK, map[string]interface{}{"data": resp})
 	}
 }
 
@@ -465,19 +469,23 @@ func UpdateTrip(db *sql.DB) http.HandlerFunc {
 
 		// Re-fetch with totals
 		var totalExpense, pengeluaranPribadi, talanganKoperasi int64
+		var talanganCount int
 		var ownerName string
 		db.QueryRow(`
 			SELECT COALESCE(SUM(e.jumlah), 0),
 				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0),
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0)
+				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%talangan%' THEN 1 ELSE 0 END), 0)
 			FROM expenses e
 			LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id
 			WHERE e.trip_id = $1
-		`, id).Scan(&totalExpense, &pengeluaranPribadi, &talanganKoperasi)
+		`, id).Scan(&totalExpense, &pengeluaranPribadi, &talanganKoperasi, &talanganCount)
 		db.QueryRow("SELECT updated_at FROM trips WHERE id = $1", id).Scan(&trip.UpdatedAt)
 		db.QueryRow("SELECT name FROM users WHERE id = $1", tripOwnerID).Scan(&ownerName)
 
-		writeJSON(w, http.StatusOK, map[string]interface{}{"data": tripToResponse(trip, totalExpense, pengeluaranPribadi, talanganKoperasi, isOwner, ownerName, 0)})
+		resp := tripToResponse(trip, totalExpense, pengeluaranPribadi, talanganKoperasi, isOwner, ownerName, 0)
+		resp.TalanganCount = talanganCount
+		writeJSON(w, http.StatusOK, map[string]interface{}{"data": resp})
 	}
 }
 

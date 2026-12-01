@@ -1038,19 +1038,40 @@ p {
   }
 }
 
+.search-controls-left {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 480px;
+}
+
 .search-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 240px;
+  flex: 1 1 200px;
   min-width: 0;
-  max-width: 380px;
+}
+
+.dashboard-year-select {
+  width: auto;
+  min-width: 108px;
+  flex-shrink: 0;
+  padding-right: 2rem;
 }
 
 @media (max-width: 767px) {
-  .search-input-wrap {
+  .search-controls-left {
     flex: none;
     width: 100%;
+    max-width: 100%;
+  }
+
+  .search-input-wrap {
+    flex: 1;
+    width: auto;
     max-width: 100%;
   }
 }

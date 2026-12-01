@@ -85,7 +85,14 @@ const TripForm: Component = () => {
     try {
       const res = await parseDocument(file);
       if (res.nama) setNama(res.nama);
-      if (res.tujuan) setTujuan(res.tujuan);
+      if (res.tujuan) {
+        setTujuan(res.tujuan);
+        setSelectedRate(undefined);
+        const rate = matchedRate();
+        if (rate?.uang_transport && rate.uang_transport > 0 && !estimasiTransport()) {
+          setEstimasiTransport(String(rate.uang_transport));
+        }
+      }
       if (res.lokasi_raw) setLokasiAcara(res.lokasi_raw);
       if (res.tanggal_mulai) setMulai(res.tanggal_mulai);
       if (res.tanggal_selesai) setSelesai(res.tanggal_selesai);

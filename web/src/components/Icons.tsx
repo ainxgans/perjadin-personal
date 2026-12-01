@@ -656,3 +656,23 @@ export const EyeOffIcon: Component<IconProps> = (props) => (
     <line x1="2" y1="2" x2="22" y2="22" />
   </svg>
 );
+
+export const DownloadIcon: Component<IconProps> = (props) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={props.size ?? defaultProps.size}
+    height={props.size ?? defaultProps.size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width={props.strokeWidth ?? defaultProps.strokeWidth}
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class={props.class}
+    style={props.style}
+  >
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);

@@ -1,6 +1,16 @@
 const SHARE_CACHE_NAME = 'perjadin-share-target';
 const SHARED_PDF_KEY = '/_shared_pdf';
-const ASSET_CACHE_NAME = 'perjadin-assets-v1';
+const ASSET_CACHE_NAME = 'perjadin-assets-v2';
+const MAX_ASSET_CACHE_ENTRIES = 60;
+
+async function trimAssetCache(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_ASSET_CACHE_ENTRIES) return;
+  const excess = keys.length - MAX_ASSET_CACHE_ENTRIES;
+  for (let i = 0; i < excess; i++) {
+    await cache.delete(keys[i]);
+  }
+}
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -66,7 +76,8 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         const res = await fetch(event.request);
         if (res.ok) {
-          cache.put(event.request, res.clone());
+          await cache.put(event.request, res.clone());
+          trimAssetCache(cache).catch(() => {});
         }
         return res;
       })

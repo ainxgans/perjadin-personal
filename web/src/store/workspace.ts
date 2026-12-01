@@ -8,6 +8,8 @@ import {
   joinWorkspace as apiJoinWorkspace,
   regenerateJoinCode as apiRegenerateJoinCode,
   removeWorkspaceMember as apiRemoveWorkspaceMember,
+  invalidateDataCache,
+  invalidateMasterCache,
 } from '../api';
 
 const ACTIVE_WS_KEY = 'active_workspace_id';
@@ -78,6 +80,7 @@ export async function refreshWorkspaces() {
 
 export function setActiveWorkspaceId(id: string) {
   setActiveWorkspaceIdState(id);
+  invalidateDataCache();
   if (typeof localStorage !== 'undefined') {
     localStorage.setItem(ACTIVE_WS_KEY, id);
   }
@@ -87,6 +90,8 @@ export function clearWorkspaceState() {
   setWorkspaces([]);
   setCurrentWorkspaceData(null);
   setActiveWorkspaceIdState('');
+  invalidateDataCache();
+  invalidateMasterCache();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(ACTIVE_WS_KEY);
   }

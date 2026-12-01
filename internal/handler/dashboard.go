@@ -38,12 +38,12 @@ func GetDashboard(db *sql.DB) http.HandlerFunc {
 					FROM ws_trips
 					WHERE status = 'lunas'
 						AND tanggal_dibayar IS NOT NULL
-						AND date_trunc('month', tanggal_dibayar) = date_trunc('month', now() - interval '1 month')
+						AND date_trunc('month', tanggal_dibayar::timestamp) = date_trunc('month', (now() AT TIME ZONE 'Asia/Jakarta') - interval '1 month')
 				), 0),
 				COALESCE((
-					SELECT SUM(COALESCE(nominal_monita, uang_dinas, 0))
+					SELECT SUM(COALESCE(nominal_monita, 0))
 					FROM ws_trips
-					WHERE status != 'lunas'
+					WHERE status != 'lunas' AND uang_dinas IS NULL
 				), 0)
 		`, wsID).Scan(&belumLunas, &pemasukanBulanLalu, &estimasiBelumCair)
 		if err != nil {

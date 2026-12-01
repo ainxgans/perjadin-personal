@@ -11,6 +11,7 @@ import {
 import StatusBadge from '../components/StatusBadge';
 import ExpenseForm from '../components/ExpenseForm';
 import ConfirmModal from '../components/ConfirmModal';
+import CurrencyInput from '../components/CurrencyInput';
 import { toast } from '../store/toast';
 import {
   ArrowLeftIcon,
@@ -25,6 +26,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   FileTextIcon,
+  XIcon,
 } from '../components/Icons';
 import { formatDateIndo, formatTripDateIndo } from '../utils/date';
 import { formatRp } from '../store/privacy';
@@ -47,8 +49,17 @@ const TripDetail: Component = () => {
       refetchTrip();
       refetchExpenses();
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && showPayoutModal() && !savingPayout()) {
+        setShowPayoutModal(false);
+      }
+    };
     window.addEventListener('perjadin:refresh', onRefresh);
-    onCleanup(() => window.removeEventListener('perjadin:refresh', onRefresh));
+    window.addEventListener('keydown', onKeyDown);
+    onCleanup(() => {
+      window.removeEventListener('perjadin:refresh', onRefresh);
+      window.removeEventListener('keydown', onKeyDown);
+    });
   });
 
   const [showForm, setShowForm] = createSignal(false);
@@ -56,6 +67,11 @@ const TripDetail: Component = () => {
   const [copiedLink, setCopiedLink] = createSignal(false);
   const [copiedDest, setCopiedDest] = createSignal(false);
   const [updatingStatus, setUpdatingStatus] = createSignal(false);
+  const [showPayoutModal, setShowPayoutModal] = createSignal(false);
+  const [payoutAmount, setPayoutAmount] = createSignal('');
+  const [payoutDate, setPayoutDate] = createSignal('');
+  const [payoutNote, setPayoutNote] = createSignal('');
+  const [savingPayout, setSavingPayout] = createSignal(false);
   const [confirmState, setConfirmState] = createSignal<{
     type: 'trip' | 'expense';
     id: string;
@@ -64,9 +80,53 @@ const TripDetail: Component = () => {
   } | null>(null);
   const [deleting, setDeleting] = createSignal(false);
 
-  const handleStatusChange = async (newStatus: string) => {
+  const openPayoutModal = () => {
+    const t = trip();
+    if (!t) return;
+    setPayoutAmount(t.uang_dinas != null ? String(t.uang_dinas) : '');
+    setPayoutDate(t.tanggal_dibayar || new Date().toISOString().slice(0, 10));
+    setPayoutNote(t.settlement_note || '');
+    setShowPayoutModal(true);
+  };
+
+  const handleSavePayout = async (e: Event) => {
+    e.preventDefault();
+    const t = trip();
+    if (!t || savingPayout()) return;
+    const amt = payoutAmount() ? parseInt(payoutAmount()) : null;
+    if (amt !== null && (isNaN(amt) || amt < 0)) {
+      toast.error('Nominal uang masuk harus >= 0');
+      return;
+    }
+    setSavingPayout(true);
+    try {
+      const payload: any = {
+        status: 'lunas',
+        tanggal_dibayar: payoutDate() || new Date().toISOString().slice(0, 10),
+        settlement_note: payoutNote(),
+      };
+      if (amt !== null) {
+        payload.uang_dinas = amt;
+      }
+      await updateTrip(t.id, payload);
+      setShowPayoutModal(false);
+      refetchTrip();
+      toast.success('Pencairan dicatat dan perjalanan selesai');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mencatat pencairan');
+    } finally {
+      setSavingPayout(false);
+    }
+  };
+
+  const handleStatusChange = async (newStatus: string, selectEl?: HTMLSelectElement) => {
     const t = trip();
     if (!t || updatingStatus() || newStatus === t.status) return;
+    if (newStatus === 'lunas' && t.uang_dinas == null) {
+      if (selectEl) selectEl.value = t.status;
+      openPayoutModal();
+      return;
+    }
     setUpdatingStatus(true);
     try {
       const payload: any = { status: newStatus };
@@ -449,13 +509,22 @@ const TripDetail: Component = () => {
                     aria-label="Ubah status perjalanan"
                     value={t().status}
                     disabled={updatingStatus()}
-                    onChange={(e) => handleStatusChange(e.currentTarget.value)}
+                    onChange={(e) => handleStatusChange(e.currentTarget.value, e.currentTarget)}
                   >
                     <option value="berlangsung">Berlangsung</option>
                     <option value="selesai">Proses · Urus Berkas</option>
                     <option value="diajukan">Proses · Pembayaran</option>
                     <option value="lunas">Selesai</option>
                   </select>
+                  <Show when={t().uang_dinas == null}>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      onClick={openPayoutModal}
+                    >
+                      <CheckIcon size={13} /> Catat Uang Masuk
+                    </button>
+                  </Show>
                   <Show when={t().status === 'selesai'}>
                     <button
                       type="button"
@@ -645,6 +714,110 @@ const TripDetail: Component = () => {
           onClose={() => { setShowForm(false); setEditingExpense(null); }}
           onSaved={handleExpenseSaved}
         />
+      </Show>
+
+      {/* Modal Quick Payout */}
+      <Show when={showPayoutModal() && trip()}>
+        {(t) => {
+          const previewNet = () => {
+            const val = parseInt(payoutAmount());
+            if (isNaN(val)) return null;
+            return val - (t().pengeluaran_pribadi ?? t().total_pengeluaran);
+          };
+          return (
+            <div
+              class="modal-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="payout-modal-title"
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !savingPayout()) setShowPayoutModal(false);
+              }}
+            >
+              <div class="modal-content">
+                <div class="modal-handle" />
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                  <h3 id="payout-modal-title" class="modal-title" style="margin: 0;">
+                    Catat Uang Masuk
+                  </h3>
+                  <button
+                    type="button"
+                    class="btn-icon-subtle"
+                    onClick={() => setShowPayoutModal(false)}
+                    aria-label="Tutup"
+                  >
+                    <XIcon size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSavePayout} class="modal-form-body">
+                  <div class="form-group">
+                    <label for="quick-uang-masuk">Uang Masuk Rekening</label>
+                    <CurrencyInput
+                      id="quick-uang-masuk"
+                      large
+                      allowEmpty
+                      value={payoutAmount()}
+                      onInput={setPayoutAmount}
+                      placeholder="0"
+                    />
+                    <p class="form-hint">
+                      Nominal yang cair ke rekening setelah potongan hotel atau koperasi.
+                    </p>
+                  </div>
+
+                  <Show when={previewNet() !== null}>
+                    <div class="detail-meta-row" style="margin-bottom: 1rem; padding: 0.625rem 0.75rem; background: var(--bg-canvas); border-radius: 10px;">
+                      <span class="detail-meta-key">Pratinjau Uang Bersih</span>
+                      <strong class={`amount ${previewNet()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                        {formatRp(previewNet()!)}
+                      </strong>
+                    </div>
+                  </Show>
+
+                  <div class="form-group">
+                    <label for="quick-tgl-cair">Tanggal Cair</label>
+                    <input
+                      id="quick-tgl-cair"
+                      type="date"
+                      class="form-control"
+                      value={payoutDate()}
+                      onInput={(e) => setPayoutDate(e.currentTarget.value)}
+                      required
+                    />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="quick-settlement-note">Catatan Pencairan (Opsional)</label>
+                    <textarea
+                      id="quick-settlement-note"
+                      class="form-control"
+                      rows="2"
+                      value={payoutNote()}
+                      onInput={(e) => setPayoutNote(e.currentTarget.value)}
+                      placeholder="Misal: potong hotel dari koperasi..."
+                      style="resize: vertical;"
+                    />
+                  </div>
+
+                  <div class="form-actions modal-form-actions">
+                    <button
+                      type="button"
+                      class="btn btn-outline"
+                      onClick={() => setShowPayoutModal(false)}
+                      disabled={savingPayout()}
+                    >
+                      Batal
+                    </button>
+                    <button type="submit" class="btn btn-primary" disabled={savingPayout()}>
+                      {savingPayout() ? 'Menyimpan...' : 'Simpan & Selesai'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          );
+        }}
       </Show>
 
       <ConfirmModal
