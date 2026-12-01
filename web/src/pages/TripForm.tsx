@@ -477,7 +477,7 @@ const TripForm: Component = () => {
 
                   <div class="sbm-calculator-footer">
                     <div>
-                      <div style="font-size: var(--text-sm); color: var(--text-muted);">Total Pagu Estimasi</div>
+                      <div style="font-size: var(--text-sm); color: var(--text-muted);">Total Estimasi Monita</div>
                       <div class="amount text-sky" style="font-size: var(--text-heading); font-weight: 800;">
                         {formatRp(totalPaguEstimasi())}
                       </div>
@@ -487,7 +487,7 @@ const TripForm: Component = () => {
                       class="btn btn-sm btn-primary"
                       onClick={() => setNominalMonita(String(totalPaguEstimasi()))}
                     >
-                      Gunakan sebagai Pagu Monita
+                      Gunakan sebagai Estimasi Monita
                     </button>
                   </div>
                 </div>
@@ -512,7 +512,7 @@ const TripForm: Component = () => {
             )}
 
             <div class="form-group">
-              <label for="nominalMonita">Nominal Monita (Pagu Kotor / Estimasi, Opsional)</label>
+              <label for="nominalMonita">Estimasi Monita (Opsional)</label>
               <CurrencyInput
                 id="nominalMonita"
                 allowEmpty
@@ -520,10 +520,11 @@ const TripForm: Component = () => {
                 onInput={setNominalMonita}
                 placeholder="0"
               />
+              <p class="form-hint">Perkiraan pagu dari jumlah hari, uang harian, dan transport sebelum potongan.</p>
             </div>
 
             <div class="form-group">
-              <label for="uangDinas">Uang Dinas Diterima (Pagu Bersih Masuk Rekening, Opsional)</label>
+              <label for="uangDinas">Uang Masuk Rekening (Opsional)</label>
               <CurrencyInput
                 id="uangDinas"
                 allowEmpty
@@ -531,6 +532,7 @@ const TripForm: Component = () => {
                 onInput={setUangDinas}
                 placeholder="0"
               />
+              <p class="form-hint">Nominal yang cair ke rekening, biasanya sudah dipotong hotel atau tiket koperasi, tapi belum dikurangi pengeluaran pribadi.</p>
             </div>
 
             <div class="form-group">

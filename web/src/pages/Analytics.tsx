@@ -156,12 +156,12 @@ const Analytics: Component = () => {
         <div class="doppel-card" style="margin-bottom: 1rem;">
           <div class="doppel-inner">
             <h2 style="font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.875rem;">
-              Ringkasan uang dinas &amp; belanja
+              Ringkasan arus kas dinas
             </h2>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
               <div>
                 <span style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">
-                  Total uang dinas diterima
+                  Total masuk rekening
                 </span>
                 <span class="amount text-emerald" style="font-size: 1.125rem; font-weight: 800; display: block;">
                   {formatRp(data()!.total_uang_dinas_rp)}
@@ -169,11 +169,16 @@ const Analytics: Component = () => {
               </div>
               <div>
                 <span style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">
-                  Total pengeluaran dinas
+                  Total pengeluaran pribadi
                 </span>
                 <span class="amount text-rose" style="font-size: 1.125rem; font-weight: 800; display: block;">
-                  {formatRp(data()!.total_expenses_rp)}
+                  {formatRp(data()!.personal_expenses_rp ?? data()!.total_expenses_rp)}
                 </span>
+                <Show when={data()!.personal_expenses_rp != null && data()!.total_expenses_rp > data()!.personal_expenses_rp!}>
+                  <span style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+                    Total termasuk koperasi: {formatRp(data()!.total_expenses_rp)}
+                  </span>
+                </Show>
               </div>
             </div>
           </div>
@@ -218,14 +223,14 @@ const Analytics: Component = () => {
           </div>
 
           <div class="analytics-metric-cell">
-            <span class="analytics-metric-label">Realisasi pagu lunas</span>
+            <span class="analytics-metric-label">Total uang bersih</span>
             <div
-              class={'amount analytics-metric-val ' + (data()!.budget_realization_pct <= 100 ? 'text-emerald' : 'text-rose')}
+              class={'amount analytics-metric-val ' + ((data()!.total_uang_bersih_rp ?? 0) >= 0 ? 'text-emerald' : 'text-rose')}
             >
-              {data()!.budget_realization_pct}%
+              {formatRp(data()!.total_uang_bersih_rp ?? 0)}
             </div>
             <div class="analytics-metric-sub">
-              {data()!.budget_realization_pct <= 100 ? 'di bawah pagu' : 'melebihi pagu'}
+              {data()!.paid_trips_count ?? 0} dinas sudah cair
             </div>
           </div>
         </div>

@@ -130,4 +130,10 @@ func TestGetAnalytics_YearFilter(t *testing.T) {
 	if yearsRaw[0].(float64) != 2026 || yearsRaw[1].(float64) != 2025 {
 		t.Errorf("expected [2026, 2025], got %v", yearsRaw)
 	}
+	if int64(dataAll["total_uang_bersih_rp"].(float64)) != 1500000 {
+		t.Errorf("expected total_uang_bersih_rp=1500000, got %v", dataAll["total_uang_bersih_rp"])
+	}
+	if int(dataAll["paid_trips_count"].(float64)) != 2 {
+		t.Errorf("expected paid_trips_count=2, got %v", dataAll["paid_trips_count"])
+	}
 }

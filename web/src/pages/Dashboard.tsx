@@ -99,18 +99,10 @@ const Dashboard: Component = () => {
   const getPersonalExpense = (trip: Trip) =>
     trip.pengeluaran_pribadi ?? trip.total_pengeluaran;
 
-  const getBurnDownPercent = (trip: Trip) => {
-    if (!trip.uang_dinas || trip.uang_dinas <= 0) return null;
-    const p = Math.round((getPersonalExpense(trip) * 100) / trip.uang_dinas);
-    return Math.min(p, 100);
-  };
-
-  const getBurnDownColor = (trip: Trip) => {
-    if (!trip.uang_dinas) return 'var(--sky)';
-    const ratio = getPersonalExpense(trip) / trip.uang_dinas;
-    if (ratio > 1) return 'var(--rose)';
-    if (ratio > 0.8) return 'var(--amber)';
-    return 'var(--emerald)';
+  const getNetIncome = (trip: Trip): number | null => {
+    if (trip.uang_bersih != null) return trip.uang_bersih;
+    if (trip.uang_dinas != null) return trip.uang_dinas - getPersonalExpense(trip);
+    return null;
   };
 
   return (
@@ -145,7 +137,7 @@ const Dashboard: Component = () => {
             <span class="ledger-metric-val text-amber amount">{formatRp(dashboard()!.belum_lunas)}</span>
           </div>
           <div class="ledger-metric-cell">
-            <span class="ledger-metric-label">Pemasukan bulan lalu</span>
+            <span class="ledger-metric-label">Masuk rekening bulan lalu</span>
             <span class="ledger-metric-val text-emerald amount">{formatRp(dashboard()!.pemasukan_bulan_lalu)}</span>
           </div>
         </div>
@@ -348,8 +340,7 @@ const Dashboard: Component = () => {
           <div class={viewMode() === 'list' ? 'trips-list' : 'trips-grid'}>
             <For each={paginatedTrips()}>
               {(trip) => {
-                const burnPercent = () => getBurnDownPercent(trip);
-                const burnColor = () => getBurnDownColor(trip);
+                const netIncome = () => getNetIncome(trip);
 
                 return (
                   <A href={statusFilter() === 'talangan' ? `/trips/${trip.id}?filter=talangan` : `/trips/${trip.id}`} class="ticket-card">
@@ -365,9 +356,32 @@ const Dashboard: Component = () => {
                             <span class="ticket-list-meta">
                               {trip.tujuan} · {formatDates(trip.tanggal_mulai, trip.tanggal_selesai)}
                             </span>
-                            <span class="ticket-list-amount amount">
-                              {formatRp(getPersonalExpense(trip))}
-                            </span>
+                            <Show
+                              when={netIncome() !== null}
+                              fallback={
+                                <Show
+                                  when={trip.nominal_monita}
+                                  fallback={
+                                    <span class="ticket-list-right">
+                                      <span class="ticket-list-meta">Keluar</span>
+                                      <span class="ticket-list-amount amount">{formatRp(getPersonalExpense(trip))}</span>
+                                    </span>
+                                  }
+                                >
+                                  <span class="ticket-list-right">
+                                    <span class="ticket-list-meta">Monita</span>
+                                    <span class="ticket-list-amount amount text-sky">{formatRp(trip.nominal_monita!)}</span>
+                                  </span>
+                                </Show>
+                              }
+                            >
+                              <span class="ticket-list-right">
+                                <span class="ticket-list-meta">Bersih</span>
+                                <span class={`ticket-list-amount amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                                  {formatRp(netIncome()!)}
+                                </span>
+                              </span>
+                            </Show>
                           </div>
                         </div>
                       }
@@ -389,60 +403,55 @@ const Dashboard: Component = () => {
                           </span>
                         </div>
 
-                        {/* Burn-down bar */}
-                        <Show when={burnPercent() !== null}>
-                          <div style="margin: 0.25rem 0 0.75rem 0;">
-                            <div style="display: flex; justify-content: space-between; font-size: 0.8125rem; color: var(--text-muted);">
-                              <span>Pemakaian anggaran</span>
-                              <span class="amount">{burnPercent()}%</span>
-                            </div>
-                            <div class="burn-down-track">
-                              <div
-                                class="burn-down-fill"
-                                style={{
-                                  width: `${burnPercent()}%`,
-                                  background: burnColor(),
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </Show>
-
-                        <div class="ticket-footer" style="margin-top: auto;">
-                          <div class="ticket-metric">
-                            <span class="ticket-metric-label">Pengeluaran sendiri</span>
-                            <span class="ticket-metric-val amount">{formatRp(getPersonalExpense(trip))}</span>
-                            <Show when={(trip.talangan_koperasi ?? 0) > 0}>
-                              <span style="font-size: 0.8125rem; color: var(--text-muted);">
-                                + {formatRp(trip.talangan_koperasi!)} Koperasi
-                              </span>
-                            </Show>
-                          </div>
-                          <div class="ticket-metric" style="text-align: right;">
-                            <Show
-                              when={trip.uang_dinas != null}
-                              fallback={
+                        <Show
+                          when={netIncome() !== null}
+                          fallback={
+                            <div class="ticket-footer" style="margin-top: auto;">
+                              <div class="ticket-metric">
+                                <span class="ticket-metric-label">Pengeluaran pribadi</span>
+                                <span class="ticket-metric-val amount">{formatRp(getPersonalExpense(trip))}</span>
+                                <Show when={(trip.talangan_koperasi ?? 0) > 0}>
+                                  <span style="font-size: 0.8125rem; color: var(--text-muted);">
+                                    + {formatRp(trip.talangan_koperasi!)} Koperasi
+                                  </span>
+                                </Show>
+                              </div>
+                              <div class="ticket-metric" style="text-align: right;">
                                 <Show
                                   when={trip.nominal_monita}
                                   fallback={
                                     <div>
-                                      <span class="ticket-metric-label">Status kas</span>
-                                      <span class="ticket-metric-val" style="color: var(--text-muted);">Menunggu SP2D</span>
+                                      <span class="ticket-metric-label">Masuk rekening</span>
+                                      <span class="ticket-metric-val" style="color: var(--text-muted);">Menunggu cair</span>
                                     </div>
                                   }
                                 >
                                   <span class="ticket-metric-label">Estimasi Monita</span>
                                   <span class="ticket-metric-val amount text-sky">{formatRp(trip.nominal_monita!)}</span>
+                                  <span style="font-size: 0.8125rem; color: var(--text-muted);">Menunggu cair</span>
                                 </Show>
-                              }
-                            >
-                              <span class="ticket-metric-label">Uang Dinas</span>
-                              <span class="ticket-metric-val amount text-emerald">
-                                {formatRp(trip.uang_dinas!)}
+                              </div>
+                            </div>
+                          }
+                        >
+                          <div class="ticket-net-footer">
+                            <div class="ticket-net-row">
+                              <span class="ticket-net-label">Uang bersih</span>
+                              <span class={`ticket-net-val amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                                {formatRp(netIncome()!)}
                               </span>
+                            </div>
+                            <div class="ticket-net-breakdown amount">
+                              <span>Masuk {formatRp(trip.uang_dinas!)}</span>
+                              <span>Keluar {formatRp(getPersonalExpense(trip))}</span>
+                            </div>
+                            <Show when={(trip.talangan_koperasi ?? 0) > 0}>
+                              <div style="font-size: 0.8125rem; color: var(--text-muted);">
+                                Termasuk {formatRp(trip.talangan_koperasi!)} dibayar koperasi
+                              </div>
                             </Show>
                           </div>
-                        </div>
+                        </Show>
                       </div>
                     </Show>
                   </A>

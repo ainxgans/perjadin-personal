@@ -465,3 +465,53 @@ func TestWorkspace_CrossUserCollaboration(t *testing.T) {
 	}
 }
 
+func TestTrip_UangBersihCalculation(t *testing.T) {
+	cleanupTestData(t)
+	userID := createTestUser(t, "google-bersih", "bersih@test.com", "user")
+	wsID, err := EnsurePersonalWorkspace(testDB, userID, "Bersih")
+	if err != nil {
+		t.Fatalf("ensure ws: %v", err)
+	}
+	cookie := authCookie(t, userID, "user")
+	handler := setupTripRoutes()
+
+	var catID, pmPribadiID, pmKoperasiID string
+	testDB.QueryRow("SELECT id FROM categories WHERE nama = 'Makan'").Scan(&catID)
+	testDB.QueryRow("SELECT id FROM payment_methods WHERE nama = 'Pribadi'").Scan(&pmPribadiID)
+	testDB.QueryRow("SELECT id FROM payment_methods WHERE nama = 'Koperasi'").Scan(&pmKoperasiID)
+
+	// Trip 1: belum cair (uang_dinas IS NULL), pengeluaran pribadi 50k -> uang_bersih must be nil
+	var unpaidID string
+	testDB.QueryRow(`INSERT INTO trips (workspace_id, user_id, nama, tujuan, tanggal_mulai, tanggal_selesai)
+		VALUES ($1, $2, 'Belum Cair', 'Bogor', '2026-03-01', '2026-03-02') RETURNING id`, wsID, userID).Scan(&unpaidID)
+	testDB.Exec(`INSERT INTO expenses (trip_id, category_id, payment_method_id, deskripsi, jumlah, tanggal)
+		VALUES ($1, $2, $3, 'tol', 50000, '2026-03-01')`, unpaidID, catID, pmPribadiID)
+
+	recUnpaid := doRequest(t, handler, "GET", "/api/trips/"+unpaidID, "", cookie)
+	if recUnpaid.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", recUnpaid.Code)
+	}
+	unpaidData := parseJSON(t, recUnpaid)["data"].(map[string]interface{})
+	if unpaidData["uang_bersih"] != nil {
+		t.Errorf("expected uang_bersih=nil when uang_dinas is null, got %v", unpaidData["uang_bersih"])
+	}
+
+	// Trip 2: uang_dinas 1.400.000, pribadi 60.000, koperasi 735.000 -> uang_bersih = 1.340.000
+	var paidID string
+	testDB.QueryRow(`INSERT INTO trips (workspace_id, user_id, nama, tujuan, tanggal_mulai, tanggal_selesai, uang_dinas)
+		VALUES ($1, $2, 'Sudah Cair', 'Bandung', '2026-03-05', '2026-03-07', 1400000) RETURNING id`, wsID, userID).Scan(&paidID)
+	testDB.Exec(`INSERT INTO expenses (trip_id, category_id, payment_method_id, deskripsi, jumlah, tanggal)
+		VALUES ($1, $2, $3, 'tol', 60000, '2026-03-05')`, paidID, catID, pmPribadiID)
+	testDB.Exec(`INSERT INTO expenses (trip_id, category_id, payment_method_id, deskripsi, jumlah, tanggal)
+		VALUES ($1, $2, $3, 'hotel', 735000, '2026-03-05')`, paidID, catID, pmKoperasiID)
+
+	recPaid := doRequest(t, handler, "GET", "/api/trips/"+paidID, "", cookie)
+	if recPaid.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", recPaid.Code)
+	}
+	paidData := parseJSON(t, recPaid)["data"].(map[string]interface{})
+	if paidData["uang_bersih"] == nil || int64(paidData["uang_bersih"].(float64)) != 1340000 {
+		t.Errorf("expected uang_bersih=1340000, got %v", paidData["uang_bersih"])
+	}
+}
+

@@ -33,6 +33,7 @@ type tripResponse struct {
 	TalanganKoperasi   int64     `json:"talangan_koperasi"`
 	TalanganCount      int       `json:"talangan_count"`
 	Saldo              int64     `json:"saldo"`
+	UangBersih         *int64    `json:"uang_bersih"`
 	IsOwner            bool      `json:"is_owner"`
 	OwnerName          string    `json:"owner_name"`
 	CollaboratorsCount int       `json:"collaborators_count"`
@@ -47,8 +48,11 @@ func tripToResponse(t model.Trip, totalExpense, pengeluaranPribadi, talanganKope
 		dibayarStr = &s
 	}
 	var uangDinas int64
+	var uangBersih *int64
 	if t.UangDinas != nil {
 		uangDinas = *t.UangDinas
+		bersih := uangDinas - pengeluaranPribadi
+		uangBersih = &bersih
 	}
 	effectiveStatus := t.Status
 	if effectiveStatus == "" {
@@ -82,6 +86,7 @@ func tripToResponse(t model.Trip, totalExpense, pengeluaranPribadi, talanganKope
 		// Uang dinas yang masuk rekening sudah bersih (sudah dipotong biaya koperasi),
 		// sehingga saldo sisa hanya dikurangi pengeluaran pribadi/non-koperasi.
 		Saldo:              uangDinas - pengeluaranPribadi,
+		UangBersih:         uangBersih,
 		IsOwner:            isOwner,
 		OwnerName:          ownerName,
 		CollaboratorsCount: collabsCount,

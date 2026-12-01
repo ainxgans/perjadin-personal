@@ -30,7 +30,11 @@ type DestinationStat struct {
 
 type AnalyticsData struct {
 	TotalExpensesRp      int64                   `json:"total_expenses_rp"`
+	PersonalExpensesRp   int64                   `json:"personal_expenses_rp"`
 	TotalUangDinasRp     int64                   `json:"total_uang_dinas_rp"`
+	TotalUangBersihRp    int64                   `json:"total_uang_bersih_rp"`
+	PaidTripsCount       int                     `json:"paid_trips_count"`
+	AverageUangBersih    int64                   `json:"average_uang_bersih_trip"`
 	AverageExpenseTrip   int64                   `json:"average_expense_trip"`
 	TotalDays            int                     `json:"total_days"`
 	TotalTrips           int                     `json:"total_trips"`
@@ -83,8 +87,8 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 		}
 
 		// 1. Consolidated scalar metrics in a single query
-		var tripCount int
-		var personalExpense, lunasUangDinas, lunasExpenses int64
+		var tripCount, paidTripsCount int
+		var personalExpense, paidPersonalExpense, lunasUangDinas, lunasExpenses int64
 		_ = db.QueryRow(`
 			WITH filtered_trips AS (
 				SELECT id, status, uang_dinas, tanggal_mulai, tanggal_selesai
@@ -95,6 +99,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 			trip_stats AS (
 				SELECT
 					COUNT(*)::int AS total_trips,
+					COUNT(*) FILTER (WHERE uang_dinas IS NOT NULL)::int AS paid_trips_count,
 					COALESCE(SUM(GREATEST(1, (tanggal_selesai - tanggal_mulai) + 1)), 0)::int AS total_days,
 					COALESCE(SUM(uang_dinas) FILTER (WHERE uang_dinas IS NOT NULL), 0) AS total_uang_dinas,
 					COALESCE(SUM(uang_dinas) FILTER (WHERE status = 'lunas' AND uang_dinas IS NOT NULL), 0) AS lunas_uang_dinas
@@ -104,21 +109,28 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 				SELECT
 					COALESCE(SUM(e.jumlah), 0) AS total_expenses,
 					COALESCE(SUM(e.jumlah) FILTER (WHERE LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0) AS personal_expenses,
+					COALESCE(SUM(e.jumlah) FILTER (WHERE t.uang_dinas IS NOT NULL AND LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0) AS paid_personal_expenses,
 					COALESCE(SUM(e.jumlah) FILTER (WHERE t.status = 'lunas' AND LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0) AS lunas_expenses
 				FROM expenses e
 				JOIN filtered_trips t ON e.trip_id = t.id
 				LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id
 			)
 			SELECT
-				ts.total_trips, ts.total_days, ts.total_uang_dinas, ts.lunas_uang_dinas,
-				es.total_expenses, es.personal_expenses, es.lunas_expenses
+				ts.total_trips, ts.paid_trips_count, ts.total_days, ts.total_uang_dinas, ts.lunas_uang_dinas,
+				es.total_expenses, es.personal_expenses, es.paid_personal_expenses, es.lunas_expenses
 			FROM trip_stats ts, exp_stats es
 		`, wsID, year).Scan(
-			&tripCount, &data.TotalDays, &data.TotalUangDinasRp, &lunasUangDinas,
-			&data.TotalExpensesRp, &personalExpense, &lunasExpenses,
+			&tripCount, &paidTripsCount, &data.TotalDays, &data.TotalUangDinasRp, &lunasUangDinas,
+			&data.TotalExpensesRp, &personalExpense, &paidPersonalExpense, &lunasExpenses,
 		)
 
 		data.TotalTrips = tripCount
+		data.PersonalExpensesRp = personalExpense
+		data.PaidTripsCount = paidTripsCount
+		data.TotalUangBersihRp = data.TotalUangDinasRp - paidPersonalExpense
+		if paidTripsCount > 0 {
+			data.AverageUangBersih = data.TotalUangBersihRp / int64(paidTripsCount)
+		}
 		if tripCount > 0 {
 			data.AverageExpenseTrip = data.TotalExpensesRp / int64(tripCount)
 		}

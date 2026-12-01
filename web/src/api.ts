@@ -28,6 +28,7 @@ export interface Trip {
   talangan_koperasi?: number;
   talangan_count?: number;
   saldo: number;
+  uang_bersih: number | null;
   is_owner?: boolean;
   owner_name?: string;
   collaborators_count?: number;
@@ -154,7 +155,11 @@ export interface DestinationStat {
 
 export interface AnalyticsData {
   total_expenses_rp: number;
+  personal_expenses_rp?: number;
   total_uang_dinas_rp: number;
+  total_uang_bersih_rp?: number;
+  paid_trips_count?: number;
+  average_uang_bersih_trip?: number;
   average_expense_trip: number;
   total_days: number;
   total_trips?: number;

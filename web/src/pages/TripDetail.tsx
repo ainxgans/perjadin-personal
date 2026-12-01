@@ -286,7 +286,7 @@ const TripDetail: Component = () => {
               <div class="detail-hero-stats">
                 <div>
                   <div class="detail-hero-stat-label">
-                    {t().uang_dinas != null ? 'Uang Dinas (Bersih)' : 'Estimasi Monita'}
+                    {t().uang_dinas != null ? 'Masuk Rekening' : 'Estimasi Monita'}
                   </div>
                   <div class="detail-hero-stat-val amount">
                     {t().uang_dinas != null
@@ -297,16 +297,29 @@ const TripDetail: Component = () => {
                   </div>
                 </div>
                 <div>
-                  <div class="detail-hero-stat-label">Pengeluaran Sendiri</div>
+                  <div class="detail-hero-stat-label">Pengeluaran Pribadi</div>
                   <div class="detail-hero-stat-val amount">{formatRp(t().pengeluaran_pribadi ?? t().total_pengeluaran)}</div>
                 </div>
                 <div>
-                  <div class="detail-hero-stat-label">Realisasi Dinas</div>
-                  <div class="detail-hero-stat-val amount text-sky">
-                    {t().uang_dinas && t().uang_dinas! > 0
-                      ? `${Math.round(((t().pengeluaran_pribadi ?? t().total_pengeluaran) * 100) / t().uang_dinas!)}%`
-                      : '-'}
-                  </div>
+                  <div class="detail-hero-stat-label">Uang Bersih</div>
+                  <Show
+                    when={t().uang_dinas != null}
+                    fallback={
+                      <div class="detail-hero-stat-val" style="color: var(--text-muted); font-weight: 600;">
+                        Belum cair
+                      </div>
+                    }
+                  >
+                    {(() => {
+                      const bersih = () =>
+                        t().uang_bersih ?? t().uang_dinas! - (t().pengeluaran_pribadi ?? t().total_pengeluaran);
+                      return (
+                        <div class={`detail-hero-stat-val amount ${bersih() >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                          {formatRp(bersih())}
+                        </div>
+                      );
+                    })()}
+                  </Show>
                 </div>
               </div>
 
@@ -314,15 +327,15 @@ const TripDetail: Component = () => {
                 <div class="detail-meta-list">
                   <Show when={(t().talangan_koperasi ?? 0) > 0}>
                     <div class="detail-meta-row">
-                      <span class="detail-meta-key">Ditalangi Koperasi (dipotong dari uang masuk)</span>
+                      <span class="detail-meta-key">Dibayar Koperasi (dipotong sebelum masuk rekening)</span>
                       <strong class="amount">{formatRp(t().talangan_koperasi!)}</strong>
                     </div>
                   </Show>
 
                   <Show when={t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas}>
                     <div class="detail-meta-row">
-                      <span class="detail-meta-key">Pagu Kotor Monita: <strong class="amount">{formatRp(t().nominal_monita!)}</strong></span>
-                      <span>Potongan: <strong class="amount text-rose">{formatRp(t().nominal_monita! - t().uang_dinas!)}</strong></span>
+                      <span class="detail-meta-key">Estimasi Monita: <strong class="amount">{formatRp(t().nominal_monita!)}</strong></span>
+                      <span>Potongan awal: <strong class="amount text-rose">{formatRp(t().nominal_monita! - t().uang_dinas!)}</strong></span>
                     </div>
                   </Show>
 

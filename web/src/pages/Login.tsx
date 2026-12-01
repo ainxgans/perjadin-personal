@@ -24,7 +24,7 @@ const Login: Component = () => {
       <div class="login-center">
         <h1 class="login-display-title">Catat perjalanan dinas tanpa repot.</h1>
         <p class="login-subtitle">
-          Kelola uang harian, realisasi anggaran, dan bukti pengeluaran tim dalam satu buku kas terpadu.
+          Kelola estimasi Monita, uang masuk rekening, pengeluaran pribadi, dan uang bersih perjalanan dinas.
         </p>
 
         <div class="login-actions">
@@ -46,7 +46,7 @@ const Login: Component = () => {
       </div>
 
       <div class="login-footer-note">
-        Catatan Keuangan &amp; Realisasi Perjalanan Dinas
+        Catatan Keuangan Perjalanan Dinas
       </div>
     </div>
   );
