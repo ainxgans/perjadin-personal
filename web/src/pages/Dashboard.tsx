@@ -1,23 +1,17 @@
-import { Component, createSignal, createResource, createEffect, onMount, onCleanup, For, Show } from 'solid-js';
+import { Component, createSignal, createResource, createEffect, createMemo, onMount, onCleanup, For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import { getDashboard, getTrips, type Trip } from '../api';
 import StatusBadge from '../components/StatusBadge';
 import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, XIcon, DownloadIcon } from '../components/Icons';
 import { formatRp } from '../store/privacy';
-import { getTripDays } from '../utils/date';
-
-const formatDate = (s: string) => {
-  if (!s) return '';
-  const d = new Date(s + 'T00:00:00');
-  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-};
+import { formatDateShortIndo, getTripDays } from '../utils/date';
 
 const formatDates = (start: string, end: string) => {
   if (!start) return '';
   const days = getTripDays(start, end);
   const suffix = days > 0 ? ` (${days} hari)` : '';
-  if (!end || start === end) return `${formatDate(start)}${suffix}`;
-  return `${formatDate(start)} - ${formatDate(end)}${suffix}`;
+  if (!end || start === end) return `${formatDateShortIndo(start)}${suffix}`;
+  return `${formatDateShortIndo(start)} - ${formatDateShortIndo(end)}${suffix}`;
 };
 
 const Dashboard: Component = () => {
@@ -42,7 +36,7 @@ const Dashboard: Component = () => {
   const [viewMode, setViewMode] = createSignal<'grid' | 'list'>(savedView === 'list' ? 'list' : 'grid');
   const [currentPage, setCurrentPage] = createSignal(1);
 
-  const availableYears = () => {
+  const availableYears = createMemo(() => {
     const years = new Set<string>();
     for (const t of trips() || []) {
       if (t.tanggal_mulai && t.tanggal_mulai.length >= 4) {
@@ -50,7 +44,7 @@ const Dashboard: Component = () => {
       }
     }
     return Array.from(years).sort((a, b) => b.localeCompare(a));
-  };
+  });
 
   const changeViewMode = (mode: 'grid' | 'list') => {
     setViewMode(mode);
@@ -69,7 +63,7 @@ const Dashboard: Component = () => {
     setCurrentPage(1);
   });
 
-  const filteredTrips = () => {
+  const filteredTrips = createMemo(() => {
     const list = trips() || [];
     const query = searchQuery().toLowerCase().trim();
     const year = selectedYear();
@@ -98,14 +92,27 @@ const Dashboard: Component = () => {
 
       return matchYear && matchSearch && matchStatus;
     });
-  };
+  });
 
-  const totalPages = () => Math.max(1, Math.ceil(filteredTrips().length / PAGE_SIZE));
+  const filteredNetSummary = createMemo(() => {
+    let total = 0;
+    let paidCount = 0;
+    for (const t of filteredTrips()) {
+      const net = getNetIncome(t);
+      if (net !== null) {
+        total += net;
+        paidCount++;
+      }
+    }
+    return { total, paidCount };
+  });
+
+  const totalPages = createMemo(() => Math.max(1, Math.ceil(filteredTrips().length / PAGE_SIZE)));
   const safePage = () => Math.min(currentPage(), totalPages());
-  const paginatedTrips = () => {
+  const paginatedTrips = createMemo(() => {
     const start = (safePage() - 1) * PAGE_SIZE;
     return filteredTrips().slice(start, start + PAGE_SIZE);
-  };
+  });
 
   const goToPage = (page: number) => {
     const next = Math.max(1, Math.min(totalPages(), page));
@@ -344,6 +351,12 @@ const Dashboard: Component = () => {
           <h2 style="margin: 0;">Daftar perjalanan</h2>
           <span style="font-size: 0.8125rem; color: var(--text-muted);">
             {filteredTrips().length} perjalanan ditemukan
+            <Show when={filteredNetSummary().paidCount > 0}>
+              {' · '}Total bersih{' '}
+              <strong class={`amount ${filteredNetSummary().total >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                {formatRp(filteredNetSummary().total)}
+              </strong>
+            </Show>
           </span>
         </div>
         <div style="display: flex; align-items: center; gap: 0.5rem;">

@@ -28,7 +28,7 @@ import {
   FileTextIcon,
   XIcon,
 } from '../components/Icons';
-import { formatDateIndo, formatTripDateIndo } from '../utils/date';
+import { formatDateIndo, formatTripDateIndo, getTodayWIB } from '../utils/date';
 import { formatRp } from '../store/privacy';
 
 const getPaymentTextClass = (method: string) => {
@@ -84,7 +84,7 @@ const TripDetail: Component = () => {
     const t = trip();
     if (!t) return;
     setPayoutAmount(t.uang_dinas != null ? String(t.uang_dinas) : '');
-    setPayoutDate(t.tanggal_dibayar || new Date().toISOString().slice(0, 10));
+    setPayoutDate(t.tanggal_dibayar || getTodayWIB());
     setPayoutNote(t.settlement_note || '');
     setShowPayoutModal(true);
   };
@@ -102,7 +102,7 @@ const TripDetail: Component = () => {
     try {
       const payload: any = {
         status: 'lunas',
-        tanggal_dibayar: payoutDate() || new Date().toISOString().slice(0, 10),
+        tanggal_dibayar: payoutDate() || getTodayWIB(),
         settlement_note: payoutNote(),
       };
       if (amt !== null) {
@@ -131,7 +131,7 @@ const TripDetail: Component = () => {
     try {
       const payload: any = { status: newStatus };
       if (newStatus === 'lunas' && !t.tanggal_dibayar) {
-        payload.tanggal_dibayar = new Date().toISOString().slice(0, 10);
+        payload.tanggal_dibayar = getTodayWIB();
       }
       await updateTrip(t.id, payload);
       refetchTrip();
@@ -192,7 +192,7 @@ const TripDetail: Component = () => {
   };
 
   const getInitialExpenseDate = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayWIB();
     const tripData = trip();
     if (!tripData) return today;
     const start = tripData.tanggal_mulai;

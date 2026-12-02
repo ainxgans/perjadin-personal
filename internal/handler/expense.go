@@ -131,21 +131,28 @@ func CreateExpense(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		var exists bool
-		db.QueryRow("SELECT EXISTS(SELECT 1 FROM categories WHERE id = $1)", input.CategoryID).Scan(&exists)
-		if !exists {
+		var catNama, pmNama, userName, userAvatar string
+		err = db.QueryRow(`
+			SELECT
+				COALESCE((SELECT nama FROM categories WHERE id = $1), ''),
+				COALESCE((SELECT nama FROM payment_methods WHERE id = $2), ''),
+				COALESCE((SELECT name FROM users WHERE id = $3), ''),
+				COALESCE((SELECT avatar_url FROM users WHERE id = $3), '')
+		`, input.CategoryID, input.PaymentMethodID, userID).Scan(&catNama, &pmNama, &userName, &userAvatar)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if catNama == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid category_id"})
 			return
 		}
-
-		db.QueryRow("SELECT EXISTS(SELECT 1 FROM payment_methods WHERE id = $1)", input.PaymentMethodID).Scan(&exists)
-		if !exists {
+		if pmNama == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payment_method_id"})
 			return
 		}
 
 		var e expenseResponse
-		var catNama, pmNama, userName, userAvatar string
 		var tgl time.Time
 		err = db.QueryRow(`
 			INSERT INTO expenses (trip_id, user_id, category_id, payment_method_id, deskripsi, jumlah, tanggal)
@@ -159,10 +166,6 @@ func CreateExpense(db *sql.DB) http.HandlerFunc {
 		}
 		e.Tanggal = tgl.Format("2006-01-02")
 		e.CanEdit = true
-
-		db.QueryRow("SELECT nama FROM categories WHERE id = $1", e.CategoryID).Scan(&catNama)
-		db.QueryRow("SELECT nama FROM payment_methods WHERE id = $1", e.PaymentMethodID).Scan(&pmNama)
-		db.QueryRow("SELECT name, COALESCE(avatar_url, '') FROM users WHERE id = $1", userID).Scan(&userName, &userAvatar)
 		e.CategoryNama = catNama
 		e.PaymentMethodNama = pmNama
 		e.UserName = userName
@@ -178,16 +181,18 @@ func UpdateExpense(db *sql.DB) http.HandlerFunc {
 		role := auth.RoleFromContext(r.Context())
 		id := r.PathValue("id")
 
-		// Verify expense exists and caller has authority (author, trip owner, or admin)
-		var tripID string
+		// Verify expense exists and fetch current fields + ownership in a single query
+		var tripID, catID, pmID, deskripsi string
+		var jumlah int64
+		var tanggal time.Time
 		var expenseUserID sql.NullString
 		var tripOwnerID string
 		err := db.QueryRow(`
-			SELECT e.trip_id, e.user_id, t.user_id
+			SELECT e.trip_id, e.user_id, t.user_id, e.category_id, e.payment_method_id, e.deskripsi, e.jumlah, e.tanggal
 			FROM expenses e
 			JOIN trips t ON e.trip_id = t.id
 			WHERE e.id = $1
-		`, id).Scan(&tripID, &expenseUserID, &tripOwnerID)
+		`, id).Scan(&tripID, &expenseUserID, &tripOwnerID, &catID, &pmID, &deskripsi, &jumlah, &tanggal)
 		if err == sql.ErrNoRows {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 			return
@@ -221,33 +226,23 @@ func UpdateExpense(db *sql.DB) http.HandlerFunc {
 		}
 
 		var exists bool
-		if input.CategoryID != nil {
+		if input.CategoryID != nil && *input.CategoryID != catID {
 			db.QueryRow("SELECT EXISTS(SELECT 1 FROM categories WHERE id = $1)", *input.CategoryID).Scan(&exists)
 			if !exists {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid category_id"})
 				return
 			}
+			catID = *input.CategoryID
 		}
-		if input.PaymentMethodID != nil {
+		if input.PaymentMethodID != nil && *input.PaymentMethodID != pmID {
 			db.QueryRow("SELECT EXISTS(SELECT 1 FROM payment_methods WHERE id = $1)", *input.PaymentMethodID).Scan(&exists)
 			if !exists {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payment_method_id"})
 				return
 			}
-		}
-
-		var catID, pmID, deskripsi string
-		var jumlah int64
-		var tanggal time.Time
-		db.QueryRow("SELECT category_id, payment_method_id, deskripsi, jumlah, tanggal FROM expenses WHERE id = $1", id).
-			Scan(&catID, &pmID, &deskripsi, &jumlah, &tanggal)
-
-		if input.CategoryID != nil {
-			catID = *input.CategoryID
-		}
-		if input.PaymentMethodID != nil {
 			pmID = *input.PaymentMethodID
 		}
+
 		if input.Deskripsi != nil {
 			deskripsi = *input.Deskripsi
 		}

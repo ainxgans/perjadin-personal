@@ -1,4 +1,4 @@
-import { Component, createSignal, createEffect, onCleanup, For, Show } from 'solid-js';
+import { Component, createSignal, createEffect, createMemo, onCleanup, For, Show } from 'solid-js';
 import type { SBMRate } from '../api';
 import { SearchIcon, CheckIcon, MapPinIcon } from './Icons';
 import { formatRp } from '../store/privacy';
@@ -37,7 +37,7 @@ const CreatableSelect: Component<CreatableSelectProps> = (props) => {
   window.addEventListener('click', handleClickOutside);
   onCleanup(() => window.removeEventListener('click', handleClickOutside));
 
-  const allItems = () => {
+  const allItems = createMemo(() => {
     const items: { display: string; title: string; rate: SBMRate }[] = [];
     const rates = props.options || [];
     for (const r of rates) {
@@ -63,9 +63,9 @@ const CreatableSelect: Component<CreatableSelectProps> = (props) => {
       });
     }
     return items;
-  };
+  });
 
-  const filtered = () => {
+  const filtered = createMemo(() => {
     const q = searchTerm().toLowerCase().trim();
     if (!q) return allItems();
     return allItems().filter(
@@ -73,16 +73,16 @@ const CreatableSelect: Component<CreatableSelectProps> = (props) => {
         item.display.toLowerCase().includes(q) ||
         item.title.toLowerCase().includes(q)
     );
-  };
+  });
 
-  const exactMatch = () => {
+  const exactMatch = createMemo(() => {
     const q = searchTerm().toLowerCase().trim();
     return allItems().some(
       (item) =>
         item.display.toLowerCase() === q ||
         item.title.toLowerCase() === q
     );
-  };
+  });
 
   const handleSelect = (item: { display: string; rate: SBMRate }) => {
     setSearchTerm(item.display);

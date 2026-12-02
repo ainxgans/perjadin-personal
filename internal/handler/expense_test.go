@@ -70,8 +70,8 @@ func TestCreateExpense_ZeroAmount(t *testing.T) {
 		"jumlah": 0,
 		"tanggal": "2026-01-02"
 	}`, cookie)
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("expected 400, got %d", rec.Code)
+	if rec.Code != http.StatusCreated {
+		t.Errorf("expected 201 for zero-amount pending expense, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

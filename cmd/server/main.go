@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/maulana/perjadin-personal/internal/auth"
 	"github.com/maulana/perjadin-personal/internal/config"
@@ -134,42 +136,83 @@ func main() {
 		})
 	}
 
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           gzipMiddleware(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
 	log.Printf("server starting on :%s", cfg.Port)
-	if err := http.ListenAndServe(":"+cfg.Port, gzipMiddleware(mux)); err != nil {
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("server: %v", err)
 	}
 }
 
+var gzipPool = sync.Pool{
+	New: func() any {
+		gz, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		return gz
+	},
+}
+
 type gzipResponseWriter struct {
-	io.Writer
 	http.ResponseWriter
+	gz       *gzip.Writer
+	skipGzip bool
+	decided  bool
+}
+
+func (g *gzipResponseWriter) initGzipIfNeeded(statusCode int) {
+	if g.decided {
+		return
+	}
+	g.decided = true
+	if statusCode == http.StatusNoContent || statusCode == http.StatusNotModified || statusCode < 200 {
+		g.skipGzip = true
+		return
+	}
+	g.Header().Del("Content-Length")
+	g.Header().Set("Content-Encoding", "gzip")
+	g.Header().Add("Vary", "Accept-Encoding")
+	gz := gzipPool.Get().(*gzip.Writer)
+	gz.Reset(g.ResponseWriter)
+	g.gz = gz
 }
 
 func (g *gzipResponseWriter) WriteHeader(statusCode int) {
-	g.Header().Del("Content-Length")
+	g.initGzipIfNeeded(statusCode)
 	g.ResponseWriter.WriteHeader(statusCode)
 }
 
 func (g *gzipResponseWriter) Write(b []byte) (int, error) {
-	g.Header().Del("Content-Length")
-	return g.Writer.Write(b)
+	g.initGzipIfNeeded(http.StatusOK)
+	if g.skipGzip || g.gz == nil {
+		return g.ResponseWriter.Write(b)
+	}
+	return g.gz.Write(b)
+}
+
+func (g *gzipResponseWriter) Close() {
+	if g.gz != nil {
+		_ = g.gz.Close()
+		gzipPool.Put(g.gz)
+		g.gz = nil
+	}
 }
 
 func gzipMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
-			strings.HasSuffix(r.URL.Path, "/dokumen") {
+			strings.HasSuffix(r.URL.Path, "/dokumen") ||
+			strings.HasPrefix(r.URL.Path, "/icons/") ||
+			r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Add("Vary", "Accept-Encoding")
-		gz, err := gzip.NewWriterLevel(w, gzip.BestSpeed)
-		if err != nil {
-			next.ServeHTTP(w, r)
-			return
-		}
-		defer gz.Close()
-		next.ServeHTTP(&gzipResponseWriter{Writer: gz, ResponseWriter: w}, r)
+		gw := &gzipResponseWriter{ResponseWriter: w}
+		defer gw.Close()
+		next.ServeHTTP(gw, r)
 	})
 }

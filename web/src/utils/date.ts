@@ -13,11 +13,18 @@ const BULAN_INDO = [
   'Desember',
 ];
 
+const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
 /**
- * Formats YYYY-MM-DD to "D MMMM YYYY" (e.g. "20 November 2026")
- * Safe against UTC / local timezone shifts by parsing string components directly.
+ * Returns today's date in WIB (Asia/Jakarta, UTC+7) formatted as YYYY-MM-DD.
  */
-export const formatDateIndo = (s: string | null | undefined): string => {
+export const getTodayWIB = (): string => {
+  const now = new Date();
+  const wib = new Date(now.getTime() + 7 * 3600 * 1000);
+  return wib.toISOString().slice(0, 10);
+};
+
+const formatDateWithMonths = (s: string | null | undefined, months: string[]): string => {
   if (!s) return '';
   const parts = s.slice(0, 10).split('-');
   if (parts.length !== 3) return s;
@@ -25,8 +32,19 @@ export const formatDateIndo = (s: string | null | undefined): string => {
   const month = parseInt(parts[1], 10) - 1;
   const day = parseInt(parts[2], 10);
   if (isNaN(year) || isNaN(month) || isNaN(day) || month < 0 || month > 11) return s;
-  return `${day} ${BULAN_INDO[month]} ${year}`;
+  return `${day} ${months[month]} ${year}`;
 };
+
+/**
+ * Formats YYYY-MM-DD to "D MMMM YYYY" (e.g. "20 November 2026")
+ * Safe against UTC / local timezone shifts by parsing string components directly.
+ */
+export const formatDateIndo = (s: string | null | undefined): string => formatDateWithMonths(s, BULAN_INDO);
+
+/**
+ * Formats YYYY-MM-DD to "D MMM YYYY" (e.g. "20 Nov 2026") without allocating Intl formatters.
+ */
+export const formatDateShortIndo = (s: string | null | undefined): string => formatDateWithMonths(s, BULAN_SHORT);
 
 /**
  * Calculates inclusive number of trip days from YYYY-MM-DD strings.

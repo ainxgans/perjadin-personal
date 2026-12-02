@@ -2,6 +2,7 @@ import { Component, createSignal, createResource, createEffect, Show, For, onMou
 import { getCategories, getPaymentMethods, createExpense, updateExpense, type Expense } from '../api';
 import { XIcon } from './Icons';
 import CurrencyInput from './CurrencyInput';
+import { getTodayWIB } from '../utils/date';
 
 const LAST_CAT_KEY = 'perjadin_last_category_id';
 const LAST_PM_KEY = 'perjadin_last_pm_id';
@@ -23,7 +24,7 @@ const ExpenseForm: Component<{
   const [jumlah, setJumlah] = createSignal(
     props.expense?.jumlah != null ? String(props.expense.jumlah) : '0'
   );
-  const [tanggal, setTanggal] = createSignal(props.expense?.tanggal || props.defaultDate || new Date().toISOString().slice(0, 10));
+  const [tanggal, setTanggal] = createSignal(props.expense?.tanggal || props.defaultDate || getTodayWIB());
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
 
