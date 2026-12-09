@@ -3,7 +3,7 @@ import { A } from '@solidjs/router';
 import { getDashboard, getTrips, type Trip } from '../api';
 import StatusBadge from '../components/StatusBadge';
 import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, XIcon, DownloadIcon } from '../components/Icons';
-import { formatRp } from '../store/privacy';
+import { formatRp, formatSignedRp } from '../store/privacy';
 import { formatDateShortIndo, getTripDays } from '../utils/date';
 
 const formatDates = (start: string, end: string) => {
@@ -190,6 +190,7 @@ const Dashboard: Component = () => {
           <div class="ledger-metric-cell">
             <span class="ledger-metric-label">Estimasi belum cair</span>
             <span class="ledger-metric-val text-sky amount">{formatRp(dashboard()!.estimasi_belum_cair)}</span>
+            <span class="ledger-metric-sub">Total Monita dinas aktif</span>
           </div>
           <div
             class="ledger-metric-cell"
@@ -211,10 +212,12 @@ const Dashboard: Component = () => {
           >
             <span class="ledger-metric-label">Talangan belum lunas ↗</span>
             <span class="ledger-metric-val text-amber amount">{formatRp(dashboard()!.belum_lunas)}</span>
+            <span class="ledger-metric-sub">Pengeluaran talangan dinas aktif</span>
           </div>
           <div class="ledger-metric-cell">
             <span class="ledger-metric-label">Masuk rekening bulan lalu</span>
             <span class="ledger-metric-val text-emerald amount">{formatRp(dashboard()!.pemasukan_bulan_lalu)}</span>
+            <span class="ledger-metric-sub">Total cair dinas selesai</span>
           </div>
         </div>
       </Show>
@@ -449,10 +452,42 @@ const Dashboard: Component = () => {
           <div class={viewMode() === 'list' ? 'trips-list' : 'trips-grid'}>
             <For each={paginatedTrips()}>
               {(trip) => {
+                const personal = () => getPersonalExpense(trip);
                 const netIncome = () => getNetIncome(trip);
+                const koperasi = () => trip.talangan_koperasi ?? 0;
+                const hasMonita = () =>
+                  netIncome() === null && trip.nominal_monita != null && trip.nominal_monita > 0;
+                const estNet = () =>
+                  hasMonita() ? trip.nominal_monita! - personal() : null;
+
+                const progressPercent = () => {
+                  if (netIncome() !== null && trip.uang_dinas! > 0) {
+                    return Math.min(Math.round((personal() * 100) / trip.uang_dinas!), 100);
+                  }
+                  if (hasMonita()) {
+                    return Math.min(Math.round((personal() * 100) / trip.nominal_monita!), 100);
+                  }
+                  return null;
+                };
+
+                const progressColor = () => {
+                  if (netIncome() !== null && trip.uang_dinas! > 0) {
+                    const ratio = personal() / trip.uang_dinas!;
+                    if (ratio > 1) return 'var(--rose)';
+                    if (ratio > 0.8) return 'var(--amber)';
+                    return 'var(--emerald)';
+                  }
+                  if (hasMonita()) {
+                    return personal() > trip.nominal_monita! ? 'var(--rose)' : 'var(--sky)';
+                  }
+                  return 'var(--sky)';
+                };
 
                 return (
-                  <A href={statusFilter() === 'talangan' ? `/trips/${trip.id}?filter=talangan` : `/trips/${trip.id}`} class="ticket-card">
+                  <A
+                    href={statusFilter() === 'talangan' ? `/trips/${trip.id}?filter=talangan` : `/trips/${trip.id}`}
+                    class={`ticket-card ${trip.status === 'berlangsung' ? 'ticket-card-active' : ''}`}
+                  >
                     <Show
                       when={viewMode() === 'grid'}
                       fallback={
@@ -469,17 +504,19 @@ const Dashboard: Component = () => {
                               when={netIncome() !== null}
                               fallback={
                                 <Show
-                                  when={trip.nominal_monita}
+                                  when={hasMonita()}
                                   fallback={
                                     <span class="ticket-list-right">
                                       <span class="ticket-list-meta">Keluar</span>
-                                      <span class="ticket-list-amount amount">{formatRp(getPersonalExpense(trip))}</span>
+                                      <span class="ticket-list-amount amount">{formatRp(personal())}</span>
                                     </span>
                                   }
                                 >
                                   <span class="ticket-list-right">
-                                    <span class="ticket-list-meta">Monita</span>
-                                    <span class="ticket-list-amount amount text-sky">{formatRp(trip.nominal_monita!)}</span>
+                                    <span class="ticket-list-meta">Est. bersih</span>
+                                    <span class={`ticket-list-amount amount ${estNet()! >= 0 ? 'text-sky' : 'text-rose'}`}>
+                                      {formatSignedRp(estNet()!)}
+                                    </span>
                                   </span>
                                 </Show>
                               }
@@ -487,7 +524,7 @@ const Dashboard: Component = () => {
                               <span class="ticket-list-right">
                                 <span class="ticket-list-meta">Bersih</span>
                                 <span class={`ticket-list-amount amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
-                                  {formatRp(netIncome()!)}
+                                  {formatSignedRp(netIncome()!)}
                                 </span>
                               </span>
                             </Show>
@@ -506,61 +543,89 @@ const Dashboard: Component = () => {
                             <MapPinIcon size={14} style="color: var(--text-muted); flex-shrink: 0;" />
                             <span>{trip.tujuan}</span>
                           </span>
+                          <span style="color: var(--text-muted);">·</span>
                           <span style="display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;">
                             <CalendarIcon size={14} style="color: var(--text-muted); flex-shrink: 0;" />
                             <span>{formatDates(trip.tanggal_mulai, trip.tanggal_selesai)}</span>
                           </span>
                         </div>
 
-                        <Show
-                          when={netIncome() !== null}
-                          fallback={
-                            <div class="ticket-footer" style="margin-top: auto;">
-                              <div class="ticket-metric">
-                                <span class="ticket-metric-label">Pengeluaran pribadi</span>
-                                <span class="ticket-metric-val amount">{formatRp(getPersonalExpense(trip))}</span>
-                                <Show when={(trip.talangan_koperasi ?? 0) > 0}>
-                                  <span style="font-size: 0.8125rem; color: var(--text-muted);">
-                                    + {formatRp(trip.talangan_koperasi!)} Koperasi
-                                  </span>
-                                </Show>
-                              </div>
-                              <div class="ticket-metric" style="text-align: right;">
-                                <Show
-                                  when={trip.nominal_monita}
-                                  fallback={
-                                    <div>
-                                      <span class="ticket-metric-label">Masuk rekening</span>
-                                      <span class="ticket-metric-val" style="color: var(--text-muted);">Menunggu cair</span>
+                        <div class="ticket-finance">
+                          <Show
+                            when={netIncome() !== null}
+                            fallback={
+                              <Show
+                                when={hasMonita()}
+                                fallback={
+                                  <>
+                                    <div class="ticket-finance-main">
+                                      <span class="ticket-finance-label">Pengeluaran pribadi</span>
+                                      <span class="ticket-finance-val amount">{formatRp(personal())}</span>
                                     </div>
-                                  }
-                                >
-                                  <span class="ticket-metric-label">Estimasi Monita</span>
-                                  <span class="ticket-metric-val amount text-sky">{formatRp(trip.nominal_monita!)}</span>
-                                  <span style="font-size: 0.8125rem; color: var(--text-muted);">Menunggu cair</span>
+                                    <div class="ticket-finance-breakdown">
+                                      <span>Nominal cair belum diisi</span>
+                                      <span>Menunggu cair</span>
+                                    </div>
+                                  </>
+                                }
+                              >
+                                <div class="ticket-finance-main">
+                                  <span class="ticket-finance-label">
+                                    {estNet()! >= 0 ? 'Est. uang bersih' : 'Melebihi estimasi'}
+                                  </span>
+                                  <span class={`ticket-finance-val amount ${estNet()! >= 0 ? 'text-sky' : 'text-rose'}`}>
+                                    {formatSignedRp(estNet()!)}
+                                  </span>
+                                </div>
+                                <Show when={progressPercent() !== null}>
+                                  <div class="ticket-progress-track">
+                                    <div
+                                      class="ticket-progress-fill"
+                                      style={{
+                                        width: `${progressPercent()}%`,
+                                        background: progressColor(),
+                                      }}
+                                    />
+                                  </div>
                                 </Show>
-                              </div>
-                            </div>
-                          }
-                        >
-                          <div class="ticket-net-footer">
-                            <div class="ticket-net-row">
-                              <span class="ticket-net-label">Uang bersih</span>
-                              <span class={`ticket-net-val amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
-                                {formatRp(netIncome()!)}
+                                <div class="ticket-finance-breakdown amount">
+                                  <span>Est. Monita {formatRp(trip.nominal_monita!)}</span>
+                                  <span>Keluar pribadi {formatRp(personal())}</span>
+                                </div>
+                              </Show>
+                            }
+                          >
+                            <div class="ticket-finance-main">
+                              <span class="ticket-finance-label">
+                                {netIncome()! >= 0 ? 'Uang bersih' : 'Kurang dana'}
+                              </span>
+                              <span class={`ticket-finance-val amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                                {formatSignedRp(netIncome()!)}
                               </span>
                             </div>
-                            <div class="ticket-net-breakdown amount">
-                              <span>Masuk {formatRp(trip.uang_dinas!)}</span>
-                              <span>Keluar {formatRp(getPersonalExpense(trip))}</span>
-                            </div>
-                            <Show when={(trip.talangan_koperasi ?? 0) > 0}>
-                              <div style="font-size: 0.8125rem; color: var(--text-muted);">
-                                Termasuk {formatRp(trip.talangan_koperasi!)} dibayar koperasi
+                            <Show when={progressPercent() !== null}>
+                              <div class="ticket-progress-track">
+                                <div
+                                  class="ticket-progress-fill"
+                                  style={{
+                                    width: `${progressPercent()}%`,
+                                    background: progressColor(),
+                                  }}
+                                />
                               </div>
                             </Show>
-                          </div>
-                        </Show>
+                            <div class="ticket-finance-breakdown amount">
+                              <span>Cair {formatRp(trip.uang_dinas!)}</span>
+                              <span>Keluar pribadi {formatRp(personal())}</span>
+                            </div>
+                          </Show>
+
+                          <Show when={koperasi() > 0}>
+                            <div class="ticket-koperasi-note">
+                              Di luar ini: <span class="amount">{formatRp(koperasi())}</span> dibayar koperasi
+                            </div>
+                          </Show>
+                        </div>
                       </div>
                     </Show>
                   </A>

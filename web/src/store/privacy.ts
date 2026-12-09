@@ -25,3 +25,9 @@ export const formatRp = (n: number) => {
     maximumFractionDigits: 0,
   }).format(n);
 };
+
+export const formatSignedRp = (n: number) => {
+  if (hideAmounts()) return 'Rp ••••••';
+  if (n === 0) return formatRp(0);
+  return `${n > 0 ? '+' : '-'}${formatRp(Math.abs(n))}`;
+};
