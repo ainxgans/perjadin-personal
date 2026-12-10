@@ -357,7 +357,7 @@ const Dashboard: Component = () => {
 
       {/* Heading */}
       <div class="section-heading">
-        <div>
+        <div class="section-heading-info">
           <h2 style="margin: 0;">Daftar perjalanan</h2>
           <span style="font-size: 0.8125rem; color: var(--text-muted);">
             {filteredTrips().length} perjalanan ditemukan
@@ -369,7 +369,7 @@ const Dashboard: Component = () => {
             </Show>
           </span>
         </div>
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <div class="section-heading-actions">
           <Show when={filteredTrips().length > 0}>
             <button
               type="button"

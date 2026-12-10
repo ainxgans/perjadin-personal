@@ -26,12 +26,12 @@ const Navbar: Component<{ user: User | null; onLogout: () => void }> = (props) =
     <Show when={props.user}>
       <header class="navbar-wrapper">
         <nav class="navbar" aria-label="Navigasi utama">
-          <div style="display: flex; align-items: center; gap: 1.5rem;">
+          <div class="nav-left">
             <A href="/" class="nav-brand">
               <div class="nav-brand-glyph">
                 <PlaneIcon size={16} strokeWidth={2.2} />
               </div>
-              <span>Perjadin</span>
+              <span class="nav-brand-text">Perjadin</span>
             </A>
 
             <div class="nav-links-desktop">

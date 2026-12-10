@@ -171,7 +171,7 @@ const WorkspaceSwitcher: Component = () => {
   };
 
   return (
-    <div style="position: relative;" ref={dropdownRef}>
+    <div class="workspace-switcher-wrap" ref={dropdownRef}>
       <button
         type="button"
         class="workspace-switcher-btn"
