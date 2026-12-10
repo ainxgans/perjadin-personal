@@ -53,6 +53,9 @@ func ListSBM(db *sql.DB) http.HandlerFunc {
 		if list == nil {
 			list = []model.SBMRate{}
 		}
+		if q == "" {
+			w.Header().Set("Cache-Control", "private, max-age=60")
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"data": list})
 	}
 }

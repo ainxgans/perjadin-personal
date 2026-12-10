@@ -10,6 +10,7 @@ const LAST_PM_KEY = 'perjadin_last_pm_id';
 const ExpenseForm: Component<{
   tripId: string;
   expense: Expense | null;
+  prefill?: Partial<Expense> | null;
   defaultDate?: string;
   onClose: () => void;
   onSaved: () => void;
@@ -18,11 +19,15 @@ const ExpenseForm: Component<{
   const [categories] = createResource(getCategories);
   const [paymentMethods] = createResource(getPaymentMethods);
 
-  const [categoryId, setCategoryId] = createSignal(props.expense?.category_id || '');
-  const [pmId, setPmId] = createSignal(props.expense?.payment_method_id || '');
-  const [deskripsi, setDeskripsi] = createSignal(props.expense?.deskripsi || '');
+  const [categoryId, setCategoryId] = createSignal(props.expense?.category_id || props.prefill?.category_id || '');
+  const [pmId, setPmId] = createSignal(props.expense?.payment_method_id || props.prefill?.payment_method_id || '');
+  const [deskripsi, setDeskripsi] = createSignal(props.expense?.deskripsi || props.prefill?.deskripsi || '');
   const [jumlah, setJumlah] = createSignal(
-    props.expense?.jumlah != null ? String(props.expense.jumlah) : '0'
+    props.expense?.jumlah != null
+      ? String(props.expense.jumlah)
+      : props.prefill?.jumlah != null
+      ? String(props.prefill.jumlah)
+      : '0'
   );
   const [tanggal, setTanggal] = createSignal(props.expense?.tanggal || props.defaultDate || getTodayWIB());
   const [error, setError] = createSignal('');
@@ -63,6 +68,11 @@ const ExpenseForm: Component<{
       }
     }
   });
+
+  const addAmountPreset = (delta: number) => {
+    const cur = parseInt(jumlah() || '0', 10) || 0;
+    setJumlah(String(cur + delta));
+  };
 
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
@@ -206,6 +216,15 @@ const ExpenseForm: Component<{
               onInput={setJumlah}
               placeholder="0"
             />
+            <div class="quick-preset-row" aria-label="Tambah cepat nominal">
+              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(10000)}>+10rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(25000)}>+25rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(50000)}>+50rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(100000)}>+100rb</button>
+              <Show when={(parseInt(jumlah() || '0', 10) || 0) > 0}>
+                <button type="button" class="quick-preset-chip" onClick={() => setJumlah('0')}>Reset</button>
+              </Show>
+            </div>
           </div>
 
           <div class="form-group">

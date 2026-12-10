@@ -13,6 +13,7 @@ import {
   createSBMRate,
   updateSBMRate,
   deleteSBMRate,
+  type BillingType,
   type SBMRate,
 } from '../../api';
 import {
@@ -28,28 +29,49 @@ import {
   CheckIcon,
 } from '../../components/Icons';
 import ChipsInput from '../../components/ChipsInput';
+import ConfirmModal from '../../components/ConfirmModal';
+import { toast } from '../../store/toast';
 import { formatRp } from '../../store/privacy';
+
+const BILLING_TYPE_LABEL: Record<BillingType, string> = {
+  personal: 'Pribadi',
+  talangan: 'Talangan',
+  koperasi: 'Koperasi',
+};
+
+const BILLING_TYPE_BADGE: Record<BillingType, string> = {
+  personal: 'badge-gray',
+  talangan: 'badge-amber',
+  koperasi: 'badge-emerald',
+};
 
 const MasterListManager: Component<{
   title: string;
-  items: () => { id: string; nama: string }[] | undefined;
-  onAdd: (nama: string) => Promise<void>;
-  onUpdate: (id: string, nama: string) => Promise<void>;
+  items: () => { id: string; nama: string; billing_type?: BillingType }[] | undefined;
+  showBillingType?: boolean;
+  onAdd: (nama: string, billingType?: BillingType) => Promise<void>;
+  onUpdate: (id: string, nama: string, billingType?: BillingType) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   refetch: () => void;
 }> = (props) => {
   const [newName, setNewName] = createSignal('');
+  const [newBillingType, setNewBillingType] = createSignal<BillingType>('personal');
   const [editId, setEditId] = createSignal('');
   const [editName, setEditName] = createSignal('');
+  const [editBillingType, setEditBillingType] = createSignal<BillingType>('personal');
   const [error, setError] = createSignal('');
+  const [deleteTarget, setDeleteTarget] = createSignal<{ id: string; nama: string } | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
 
   const handleAdd = async () => {
     if (!newName().trim()) return;
     setError('');
     try {
-      await props.onAdd(newName().trim());
+      await props.onAdd(newName().trim(), props.showBillingType ? newBillingType() : undefined);
       setNewName('');
+      setNewBillingType('personal');
       props.refetch();
+      toast.success('Item ditambahkan');
     } catch (e: any) {
       setError(e.message);
     }
@@ -59,22 +81,30 @@ const MasterListManager: Component<{
     if (!editName().trim()) return;
     setError('');
     try {
-      await props.onUpdate(editId(), editName().trim());
+      await props.onUpdate(editId(), editName().trim(), props.showBillingType ? editBillingType() : undefined);
       setEditId('');
       props.refetch();
+      toast.success('Item diperbarui');
     } catch (e: any) {
       setError(e.message);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Hapus item ini?')) return;
+  const confirmDelete = async () => {
+    const target = deleteTarget();
+    if (!target || deleting()) return;
+    setDeleting(true);
     setError('');
     try {
-      await props.onDelete(id);
+      await props.onDelete(target.id);
+      setDeleteTarget(null);
       props.refetch();
+      toast.success('Item dihapus');
     } catch (e: any) {
       setError(e.message);
+      toast.error(e.message || 'Gagal menghapus item');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -94,14 +124,27 @@ const MasterListManager: Component<{
                   <div class="admin-item-row">
                     <Show when={editId() === item.id} fallback={
                       <>
-                        <span class="badge badge-gray" style="font-size: 0.8125rem; font-weight: 500;">
-                          {item.nama}
-                        </span>
+                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                          <span class="badge badge-gray" style="font-size: 0.8125rem; font-weight: 500;">
+                            {item.nama}
+                          </span>
+                          <Show when={props.showBillingType && item.billing_type}>
+                            {(bt) => (
+                              <span class={`badge ${BILLING_TYPE_BADGE[bt()]}`} style="font-size: 0.6875rem;">
+                                {BILLING_TYPE_LABEL[bt()]}
+                              </span>
+                            )}
+                          </Show>
+                        </div>
                         <div style="display: flex; gap: 0.375rem;">
                           <button
                             type="button"
                             class="btn-icon-subtle"
-                            onClick={() => { setEditId(item.id); setEditName(item.nama); }}
+                            onClick={() => {
+                              setEditId(item.id);
+                              setEditName(item.nama);
+                              setEditBillingType(item.billing_type || 'personal');
+                            }}
                             title="Edit"
                             aria-label="Edit item"
                           >
@@ -111,7 +154,7 @@ const MasterListManager: Component<{
                             type="button"
                             class="btn-icon-subtle"
                             style="color: var(--rose);"
-                            onClick={() => handleDelete(item.id)}
+                            onClick={() => setDeleteTarget({ id: item.id, nama: item.nama })}
                             title="Hapus"
                             aria-label="Hapus item"
                           >
@@ -120,12 +163,27 @@ const MasterListManager: Component<{
                         </div>
                       </>
                     }>
-                      <input
-                        class="form-control"
-                        value={editName()}
-                        onInput={(e) => setEditName(e.currentTarget.value)}
-                        style="flex: 1; min-height: 36px; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
-                      />
+                      <div style="display: flex; gap: 0.5rem; flex: 1; flex-wrap: wrap;">
+                        <input
+                          class="form-control"
+                          value={editName()}
+                          onInput={(e) => setEditName(e.currentTarget.value)}
+                          style="flex: 1; min-width: 140px; min-height: 36px; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                        />
+                        <Show when={props.showBillingType}>
+                          <select
+                            class="form-control"
+                            value={editBillingType()}
+                            onChange={(e) => setEditBillingType(e.currentTarget.value as BillingType)}
+                            style="width: auto; min-height: 36px; padding: 0.25rem 0.625rem; font-size: 0.8125rem;"
+                            aria-label="Tipe pembayaran"
+                          >
+                            <option value="personal">Pribadi</option>
+                            <option value="talangan">Talangan</option>
+                            <option value="koperasi">Koperasi</option>
+                          </select>
+                        </Show>
+                      </div>
                       <div style="display: flex; gap: 0.375rem; margin-left: 0.5rem;">
                         <button type="button" class="btn btn-sm btn-primary" onClick={handleUpdate}>Simpan</button>
                         <button type="button" class="btn btn-sm btn-outline" onClick={() => setEditId('')}>Batal</button>
@@ -138,20 +196,44 @@ const MasterListManager: Component<{
           </Show>
         </div>
 
-        <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
           <input
             class="form-control"
             value={newName()}
             onInput={(e) => setNewName(e.currentTarget.value)}
             placeholder={`Tambah ${props.title.toLowerCase()}...`}
             onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
-            style="flex: 1;"
+            style="flex: 1; min-width: 160px;"
           />
+          <Show when={props.showBillingType}>
+            <select
+              class="form-control"
+              value={newBillingType()}
+              onChange={(e) => setNewBillingType(e.currentTarget.value as BillingType)}
+              style="width: auto;"
+              aria-label="Tipe metode pembayaran"
+            >
+              <option value="personal">Pribadi</option>
+              <option value="talangan">Talangan</option>
+              <option value="koperasi">Koperasi</option>
+            </select>
+          </Show>
           <button type="button" class="btn btn-primary btn-sm" onClick={handleAdd} style="white-space: nowrap;">
             <PlusIcon size={14} /> Tambah
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        open={!!deleteTarget()}
+        title={`Hapus ${props.title}`}
+        message={`Hapus "${deleteTarget()?.nama}"?`}
+        confirmLabel="Hapus"
+        danger
+        loading={deleting()}
+        onConfirm={confirmDelete}
+        onCancel={() => !deleting() && setDeleteTarget(null)}
+      />
     </div>
   );
 };
@@ -172,6 +254,8 @@ const SBMRateManager: Component<{
   const [error, setError] = createSignal('');
   const [submitting, setSubmitting] = createSignal(false);
   const [isProvOpen, setIsProvOpen] = createSignal(false);
+  const [deleteTarget, setDeleteTarget] = createSignal<{ id: string; prov: string } | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
   let provDropdownRef: HTMLDivElement | undefined;
 
   onMount(() => {
@@ -299,13 +383,19 @@ const SBMRateManager: Component<{
     }
   };
 
-  const handleDelete = async (id: string, prov: string) => {
-    if (!confirm(`Hapus tarif uang harian untuk ${prov}?`)) return;
+  const confirmDelete = async () => {
+    const target = deleteTarget();
+    if (!target || deleting()) return;
+    setDeleting(true);
     try {
-      await deleteSBMRate(id);
+      await deleteSBMRate(target.id);
+      setDeleteTarget(null);
       props.refetch();
+      toast.success(`Tarif ${target.prov} dihapus`);
     } catch (err: any) {
-      alert(err.message);
+      toast.error(err.message || 'Gagal menghapus tarif');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -384,7 +474,7 @@ const SBMRateManager: Component<{
                         type="button"
                         class="btn-icon-subtle"
                         style="color: var(--rose);"
-                        onClick={() => handleDelete(rate.id, rate.provinsi)}
+                        onClick={() => setDeleteTarget({ id: rate.id, prov: rate.provinsi })}
                         title="Hapus"
                         aria-label="Hapus Tarif"
                       >
@@ -582,6 +672,17 @@ const SBMRateManager: Component<{
           </div>
         </Show>
       </div>
+
+      <ConfirmModal
+        open={!!deleteTarget()}
+        title="Hapus Tarif Uang Harian"
+        message={`Hapus tarif uang harian untuk ${deleteTarget()?.prov}?`}
+        confirmLabel="Hapus"
+        danger
+        loading={deleting()}
+        onConfirm={confirmDelete}
+        onCancel={() => !deleting() && setDeleteTarget(null)}
+      />
     </div>
   );
 };
@@ -651,8 +752,9 @@ const AdminMaster: Component = () => {
         <MasterListManager
           title="Metode Pembayaran"
           items={paymentMethods}
-          onAdd={(n) => createPaymentMethod(n).then(() => {})}
-          onUpdate={(id, n) => updatePaymentMethod(id, n).then(() => {})}
+          showBillingType
+          onAdd={(n, bt) => createPaymentMethod(n, bt).then(() => {})}
+          onUpdate={(id, n, bt) => updatePaymentMethod(id, n, bt).then(() => {})}
           onDelete={(id) => deletePaymentMethodApi(id).then(() => {})}
           refetch={refetchPMs}
         />

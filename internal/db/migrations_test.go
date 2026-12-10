@@ -26,6 +26,7 @@ func TestMigrationFilesSyntax(t *testing.T) {
 	found007 := false
 	found008 := false
 	found009 := false
+	found014 := false
 	for _, f := range files {
 		content, err := os.ReadFile(f)
 		if err != nil {
@@ -96,6 +97,12 @@ func TestMigrationFilesSyntax(t *testing.T) {
 				t.Errorf("009 missing drop trip_members")
 			}
 		}
+		if filepath.Base(f) == "014_payment_method_billing_type.sql" {
+			found014 = true
+			if !strings.Contains(s, "billing_type") {
+				t.Errorf("014 missing billing_type column")
+			}
+		}
 	}
 
 	if !found004 {
@@ -115,6 +122,9 @@ func TestMigrationFilesSyntax(t *testing.T) {
 	}
 	if !found009 {
 		t.Errorf("009_create_workspaces.sql not found in migrations")
+	}
+	if !found014 {
+		t.Errorf("014_payment_method_billing_type.sql not found in migrations")
 	}
 }
 

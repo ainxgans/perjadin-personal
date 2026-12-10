@@ -24,6 +24,8 @@ import {
   XIcon,
   CopyIcon,
 } from './Icons';
+import ConfirmModal from './ConfirmModal';
+import { toast } from '../store/toast';
 
 const WorkspaceSwitcher: Component = () => {
   const location = useLocation();
@@ -39,6 +41,14 @@ const WorkspaceSwitcher: Component = () => {
   const [createError, setCreateError] = createSignal('');
   const [copiedCode, setCopiedCode] = createSignal(false);
   const [isSubmitting, setIsSubmitting] = createSignal(false);
+  const [confirmAction, setConfirmAction] = createSignal<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    run: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = createSignal(false);
 
   let dropdownRef: HTMLDivElement | undefined;
 
@@ -121,21 +131,42 @@ const WorkspaceSwitcher: Component = () => {
     }
   };
 
-  const handleRegenCode = async () => {
-    if (!confirm('Yakin ingin membuat kode baru? Kode lama tidak akan berlaku lagi.')) return;
-    try {
-      await regenerateCode();
-    } catch (err: any) {
-      alert(err.message || 'Gagal memperbarui kode');
-    }
+  const handleRegenCode = () => {
+    setConfirmAction({
+      title: 'Reset Kode Undangan',
+      message: 'Yakin ingin membuat kode baru? Kode lama tidak akan berlaku lagi.',
+      confirmLabel: 'Reset Kode',
+      run: async () => {
+        await regenerateCode();
+        toast.success('Kode undangan diperbarui');
+      },
+    });
   };
 
-  const handleRemoveMember = async (userId: string, name: string) => {
-    if (!confirm(`Hapus ${name} dari ruang kerja ini?`)) return;
+  const handleRemoveMember = (userId: string, name: string) => {
+    setConfirmAction({
+      title: 'Keluarkan Anggota',
+      message: `Hapus ${name} dari ruang kerja ini?`,
+      confirmLabel: 'Keluarkan',
+      danger: true,
+      run: async () => {
+        await removeMember(userId);
+        toast.success(`${name} dikeluarkan dari ruang kerja`);
+      },
+    });
+  };
+
+  const handleConfirmRun = async () => {
+    const action = confirmAction();
+    if (!action || confirmLoading()) return;
+    setConfirmLoading(true);
     try {
-      await removeMember(userId);
+      await action.run();
+      setConfirmAction(null);
     } catch (err: any) {
-      alert(err.message || 'Gagal menghapus anggota');
+      toast.error(err?.message || 'Gagal memproses permintaan');
+    } finally {
+      setConfirmLoading(false);
     }
   };
 
@@ -478,6 +509,19 @@ const WorkspaceSwitcher: Component = () => {
           </div>
         </Portal>
       </Show>
+
+      <Portal>
+        <ConfirmModal
+          open={!!confirmAction()}
+          title={confirmAction()?.title || ''}
+          message={confirmAction()?.message || ''}
+          confirmLabel={confirmAction()?.confirmLabel}
+          danger={confirmAction()?.danger}
+          loading={confirmLoading()}
+          onConfirm={handleConfirmRun}
+          onCancel={() => !confirmLoading() && setConfirmAction(null)}
+        />
+      </Portal>
     </div>
   );
 };

@@ -47,6 +47,7 @@ export interface Expense {
   category_nama: string;
   payment_method_id: string;
   payment_method_nama: string;
+  payment_method_billing_type?: 'personal' | 'talangan' | 'koperasi';
   deskripsi: string;
   jumlah: number;
   tanggal: string;
@@ -105,9 +106,12 @@ export interface Category {
   nama: string;
 }
 
+export type BillingType = 'personal' | 'talangan' | 'koperasi';
+
 export interface PaymentMethod {
   id: string;
   nama: string;
+  billing_type?: BillingType;
 }
 
 export interface Dashboard {
@@ -153,6 +157,13 @@ export interface DestinationStat {
   percentage: number;
 }
 
+export interface MonthlyCashflowStat {
+  month: string;
+  income: number;
+  expense: number;
+  trip_count: number;
+}
+
 export interface AnalyticsData {
   total_expenses_rp: number;
   personal_expenses_rp?: number;
@@ -169,6 +180,7 @@ export interface AnalyticsData {
   categories: CategorySpending[];
   payment_methods: PaymentMethodSpending[];
   destinations?: DestinationStat[];
+  monthly_cashflow?: MonthlyCashflowStat[];
   available_years?: number[];
 }
 
@@ -195,6 +207,20 @@ export function invalidateDataCache(prefix?: string) {
   for (const key of dataCache.keys()) {
     if (key.includes(prefix)) dataCache.delete(key);
   }
+}
+
+function invalidateForMutation(path: string) {
+  if (path.startsWith('/api/workspaces')) {
+    dataCache.clear();
+    return;
+  }
+  if (path.startsWith('/api/trips') || path.startsWith('/api/expenses')) {
+    invalidateDataCache('/api/trips');
+    invalidateDataCache('/api/dashboard');
+    invalidateDataCache('/api/analytics');
+    return;
+  }
+  dataCache.clear();
 }
 
 function cachedMasterFetch<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
@@ -262,7 +288,7 @@ async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
       throw new Error(body.error || `HTTP ${res.status}`);
     }
     if (method !== 'GET') {
-      invalidateDataCache();
+      invalidateForMutation(path);
     }
     if (res.status === 204) return undefined as T;
     const json = await res.json();
@@ -400,13 +426,19 @@ export const deleteCategoryApi = async (id: string) => {
   await apiFetch<void>(`/api/admin/categories/${id}`, { method: 'DELETE' });
   invalidateMasterCache('categories');
 };
-export const createPaymentMethod = async (nama: string) => {
-  const res = await apiFetch<PaymentMethod>('/api/admin/payment-methods', { method: 'POST', body: JSON.stringify({ nama }) });
+export const createPaymentMethod = async (nama: string, billing_type?: BillingType) => {
+  const res = await apiFetch<PaymentMethod>('/api/admin/payment-methods', {
+    method: 'POST',
+    body: JSON.stringify(billing_type ? { nama, billing_type } : { nama }),
+  });
   invalidateMasterCache('payment_methods');
   return res;
 };
-export const updatePaymentMethod = async (id: string, nama: string) => {
-  const res = await apiFetch<PaymentMethod>(`/api/admin/payment-methods/${id}`, { method: 'PUT', body: JSON.stringify({ nama }) });
+export const updatePaymentMethod = async (id: string, nama: string, billing_type?: BillingType) => {
+  const res = await apiFetch<PaymentMethod>(`/api/admin/payment-methods/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(billing_type ? { nama, billing_type } : { nama }),
+  });
   invalidateMasterCache('payment_methods');
   return res;
 };

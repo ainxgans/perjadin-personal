@@ -1,8 +1,10 @@
 import { Component, createResource, createSignal, createMemo, onMount, onCleanup, For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import { getAnalytics, type DestinationStat } from '../api';
-import { ArrowLeftIcon } from '../components/Icons';
+import { ArrowLeftIcon, ChevronRightIcon } from '../components/Icons';
 import { formatRp } from '../store/privacy';
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 const COLORS = [
   '#0f6b52', // Transit Pine
@@ -17,10 +19,41 @@ const COLORS = [
 const Analytics: Component = () => {
   const [selectedYear, setSelectedYear] = createSignal<number | null>(null);
   const [activeCity, setActiveCity] = createSignal<string | null>(null);
+  const [activeMonth, setActiveMonth] = createSignal<string | null>(null);
   const [data, { refetch }] = createResource(
     () => ({ year: selectedYear() }),
     ({ year }) => getAnalytics(year || undefined)
   );
+
+  const cashflowSeries = createMemo(() => data()?.monthly_cashflow || []);
+  const maxCashflowVal = createMemo(() => {
+    let max = 1;
+    for (const item of cashflowSeries()) {
+      if (item.income > max) max = item.income;
+      if (item.expense > max) max = item.expense;
+    }
+    return max;
+  });
+  const selectedCashflow = createMemo(() => {
+    const series = cashflowSeries();
+    if (series.length === 0) return null;
+    const m = activeMonth();
+    return (m ? series.find((s) => s.month === m) : null) || series[series.length - 1];
+  });
+
+  const formatMonthShort = (ym: string) => {
+    const [y, m] = ym.split('-');
+    const idx = parseInt(m, 10) - 1;
+    const name = MONTH_NAMES[idx] || m;
+    return selectedYear() !== null ? name : `${name} '${y.slice(-2)}`;
+  };
+
+  const cityDrillUrl = (tujuan: string) => {
+    const params = new URLSearchParams();
+    params.set('q', tujuan);
+    if (selectedYear() !== null) params.set('year', String(selectedYear()));
+    return `/?${params.toString()}`;
+  };
 
   const citySlices = createMemo(() => {
     const raw: DestinationStat[] = data()?.destinations || [];
@@ -235,6 +268,127 @@ const Analytics: Component = () => {
           </div>
         </div>
 
+        {/* Monthly Cashflow Trend Chart */}
+        <Show when={cashflowSeries().length > 0}>
+          <div class="doppel-card" style="margin-bottom: 1rem;">
+            <div class="doppel-inner">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+                <h2 style="font-size: 0.9375rem; font-weight: 700; color: var(--text-primary); margin: 0;">
+                  Tren arus kas bulanan
+                </h2>
+                <div style="display: flex; align-items: center; gap: 0.875rem; font-size: var(--text-sm); color: var(--text-muted);">
+                  <span style="display: inline-flex; align-items: center; gap: 0.375rem;">
+                    <span style="width: 8px; height: 8px; border-radius: 2px; background: var(--emerald);" />
+                    Masuk
+                  </span>
+                  <span style="display: inline-flex; align-items: center; gap: 0.375rem;">
+                    <span style="width: 8px; height: 8px; border-radius: 2px; background: var(--rose);" />
+                    Keluar
+                  </span>
+                </div>
+              </div>
+
+              <Show when={selectedCashflow()}>
+                {(sel) => {
+                  const net = () => sel().income - sel().expense;
+                  return (
+                    <div class="cashflow-summary-strip">
+                      <span>
+                        <strong style="color: var(--text-primary);">{formatMonthShort(sel().month)}</strong>{' '}
+                        <span style="color: var(--text-muted);">({sel().trip_count} dinas)</span>
+                      </span>
+                      <span>
+                        Masuk: <strong class="amount text-emerald">{formatRp(sel().income)}</strong>
+                      </span>
+                      <span>
+                        Keluar: <strong class="amount text-rose">{formatRp(sel().expense)}</strong>
+                      </span>
+                      <span>
+                        Bersih:{' '}
+                        <strong class={`amount ${net() >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                          {formatRp(net())}
+                        </strong>
+                      </span>
+                    </div>
+                  );
+                }}
+              </Show>
+
+              <div class="cashflow-chart-wrap">
+                {(() => {
+                  const series = cashflowSeries();
+                  const colW = 48;
+                  const chartW = Math.max(320, series.length * colW + 16);
+                  const chartH = 128;
+                  const maxH = 96;
+                  const maxVal = maxCashflowVal();
+                  return (
+                    <svg
+                      viewBox={`0 0 ${chartW} ${chartH}`}
+                      style={`width: 100%; min-width: ${Math.min(chartW, 420)}px; height: 140px; display: block;`}
+                      role="img"
+                      aria-label="Grafik tren arus kas bulanan"
+                    >
+                      <line x1="0" y1={maxH + 6} x2={chartW} y2={maxH + 6} stroke="var(--border-subtle)" stroke-width="1" />
+                      <For each={series}>
+                        {(item, i) => {
+                          const x = 8 + i() * colW;
+                          const incH = item.income > 0 ? Math.max(4, Math.round((item.income / maxVal) * maxH)) : 0;
+                          const expH = item.expense > 0 ? Math.max(4, Math.round((item.expense / maxVal) * maxH)) : 0;
+                          const isSelected = () => selectedCashflow()?.month === item.month;
+                          return (
+                            <g
+                              style="cursor: pointer;"
+                              onMouseEnter={() => setActiveMonth(item.month)}
+                              onClick={() => setActiveMonth(item.month)}
+                            >
+                              <rect
+                                x={x}
+                                y={0}
+                                width={colW - 4}
+                                height={chartH}
+                                rx="6"
+                                fill={isSelected() ? 'var(--accent-tint)' : 'transparent'}
+                              />
+                              <rect
+                                x={x + 8}
+                                y={maxH + 6 - incH}
+                                width="12"
+                                height={incH}
+                                rx="3"
+                                fill="var(--emerald)"
+                              />
+                              <rect
+                                x={x + 24}
+                                y={maxH + 6 - expH}
+                                width="12"
+                                height={expH}
+                                rx="3"
+                                fill="var(--rose)"
+                                opacity="0.85"
+                              />
+                              <text
+                                x={x + 22}
+                                y={maxH + 22}
+                                text-anchor="middle"
+                                font-size="10"
+                                font-weight={isSelected() ? '700' : '500'}
+                                fill={isSelected() ? 'var(--text-primary)' : 'var(--text-muted)'}
+                              >
+                                {formatMonthShort(item.month)}
+                              </text>
+                            </g>
+                          );
+                        }}
+                      </For>
+                    </svg>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </Show>
+
         {/* Visited Cities Pie Chart */}
         <div class="doppel-card" style="margin-bottom: 1rem;">
           <div class="doppel-inner">
@@ -310,24 +464,37 @@ const Analytics: Component = () => {
                     {(slice) => {
                       const isActive = () => activeCity() === slice.tujuan;
                       return (
-                        <button
-                          type="button"
-                          class={`pie-legend-row ${isActive() ? 'active' : ''}`}
-                          onMouseEnter={() => setActiveCity(slice.tujuan)}
-                          onMouseLeave={() => setActiveCity(null)}
-                          onClick={() =>
-                            setActiveCity((prev) => (prev === slice.tujuan ? null : slice.tujuan))
-                          }
-                        >
-                          <span class="pie-legend-left">
-                            <span class="pie-legend-dot" style={{ background: slice.color }} />
-                            <span class="pie-legend-name">{slice.tujuan}</span>
-                          </span>
-                          <span class="pie-legend-right amount">
-                            <span class="pie-legend-pct">{slice.pctDisplay}%</span>
-                            <span class="pie-legend-count">{slice.trip_count} dinas</span>
-                          </span>
-                        </button>
+                        <div class="pie-legend-row-wrap">
+                          <button
+                            type="button"
+                            class={`pie-legend-row ${isActive() ? 'active' : ''}`}
+                            style="flex: 1;"
+                            onMouseEnter={() => setActiveCity(slice.tujuan)}
+                            onMouseLeave={() => setActiveCity(null)}
+                            onClick={() =>
+                              setActiveCity((prev) => (prev === slice.tujuan ? null : slice.tujuan))
+                            }
+                          >
+                            <span class="pie-legend-left">
+                              <span class="pie-legend-dot" style={{ background: slice.color }} />
+                              <span class="pie-legend-name">{slice.tujuan}</span>
+                            </span>
+                            <span class="pie-legend-right amount">
+                              <span class="pie-legend-pct">{slice.pctDisplay}%</span>
+                              <span class="pie-legend-count">{slice.trip_count} dinas</span>
+                            </span>
+                          </button>
+                          <Show when={slice.tujuan !== 'Lainnya'}>
+                            <A
+                              href={cityDrillUrl(slice.tujuan)}
+                              class="pie-legend-drill"
+                              title={`Lihat perjalanan ke ${slice.tujuan}`}
+                              aria-label={`Lihat perjalanan ke ${slice.tujuan}`}
+                            >
+                              <ChevronRightIcon size={14} />
+                            </A>
+                          </Show>
+                        </div>
                       );
                     }}
                   </For>

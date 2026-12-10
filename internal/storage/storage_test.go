@@ -78,4 +78,23 @@ func TestLocalStorage_DirectoryTraversalProtection(t *testing.T) {
 	if strings.Contains(storedPath, "..") {
 		t.Errorf("storedPath should not contain relative dots: %s", storedPath)
 	}
+
+	// Verify LocalPath & Delete
+	lp, ok := s.LocalPath(storedPath)
+	if !ok || !strings.HasPrefix(lp, tempDir) {
+		t.Errorf("expected valid local path, got ok=%v path=%s", ok, lp)
+	}
+	if _, okBad := s.LocalPath("../../../etc/passwd"); okBad {
+		t.Errorf("expected LocalPath to reject directory traversal")
+	}
+	if err := s.Delete(ctx, "../../../etc/passwd"); err == nil {
+		t.Errorf("expected Delete to reject directory traversal")
+	}
+	if err := s.Delete(ctx, storedPath); err != nil {
+		t.Errorf("Delete failed: %v", err)
+	}
+	// Idempotent delete on already-removed file
+	if err := s.Delete(ctx, storedPath); err != nil {
+		t.Errorf("idempotent Delete failed: %v", err)
+	}
 }

@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,15 +16,35 @@ import (
 )
 
 const (
-	googleAuthURL    = "https://accounts.google.com/o/oauth2/v2/auth"
-	googleTokenURL   = "https://oauth2.googleapis.com/token"
-	googleUserURL    = "https://www.googleapis.com/oauth2/v2/userinfo"
-	cookieName       = "token"
-	tokenExpiry      = 72 * time.Hour
+	googleAuthURL        = "https://accounts.google.com/o/oauth2/v2/auth"
+	googleTokenURL       = "https://oauth2.googleapis.com/token"
+	googleUserURL        = "https://www.googleapis.com/oauth2/v2/userinfo"
+	cookieName           = "token"
+	oauthStateCookieName = "oauth_state"
+	tokenExpiry          = 72 * time.Hour
 )
+
+var googleHTTPClient = &http.Client{Timeout: 10 * time.Second}
+
+func generateOAuthState() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
 
 func GoogleLoginHandler(cfg config.Config) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		state := generateOAuthState()
+		http.SetCookie(w, &http.Cookie{
+			Name:     oauthStateCookieName,
+			Value:    state,
+			Path:     "/auth/google/callback",
+			HttpOnly: true,
+			Secure:   cfg.CookieSecure,
+			SameSite: http.SameSiteLaxMode,
+			MaxAge:   600,
+		})
+
 		u, _ := url.Parse(googleAuthURL)
 		q := u.Query()
 		q.Set("client_id", cfg.GoogleClientID)
@@ -29,6 +52,7 @@ func GoogleLoginHandler(cfg config.Config) http.HandlerFunc {
 		q.Set("response_type", "code")
 		q.Set("scope", "email profile")
 		q.Set("access_type", "offline")
+		q.Set("state", state)
 		u.RawQuery = q.Encode()
 		http.Redirect(w, r, u.String(), http.StatusTemporaryRedirect)
 	}
@@ -43,6 +67,23 @@ type googleUserInfo struct {
 
 func GoogleCallbackHandler(cfg config.Config, db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		stateCookie, err := r.Cookie(oauthStateCookieName)
+		queryState := r.URL.Query().Get("state")
+		http.SetCookie(w, &http.Cookie{
+			Name:     oauthStateCookieName,
+			Value:    "",
+			Path:     "/auth/google/callback",
+			HttpOnly: true,
+			Secure:   cfg.CookieSecure,
+			SameSite: http.SameSiteLaxMode,
+			MaxAge:   -1,
+		})
+		if err != nil || stateCookie.Value == "" || queryState == "" ||
+			subtle.ConstantTimeCompare([]byte(stateCookie.Value), []byte(queryState)) != 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid oauth state"})
+			return
+		}
+
 		code := r.URL.Query().Get("code")
 		if code == "" {
 			http.Error(w, `{"error":"missing code"}`, http.StatusBadRequest)
@@ -50,7 +91,7 @@ func GoogleCallbackHandler(cfg config.Config, db *sql.DB) http.HandlerFunc {
 		}
 
 		// Exchange code for token
-		resp, err := http.PostForm(googleTokenURL, url.Values{
+		resp, err := googleHTTPClient.PostForm(googleTokenURL, url.Values{
 			"code":          {code},
 			"client_id":     {cfg.GoogleClientID},
 			"client_secret": {cfg.GoogleClientSecret},
@@ -118,6 +159,7 @@ func GoogleCallbackHandler(cfg config.Config, db *sql.DB) http.HandlerFunc {
 			Value:    token,
 			Path:     "/",
 			HttpOnly: true,
+			Secure:   cfg.CookieSecure,
 			SameSite: http.SameSiteLaxMode,
 			MaxAge:   int(tokenExpiry.Seconds()),
 		})
@@ -147,13 +189,16 @@ func MeHandler(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func LogoutHandler() http.HandlerFunc {
+func LogoutHandler(secure ...bool) http.HandlerFunc {
+	isSecure := len(secure) > 0 && secure[0]
 	return func(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{
 			Name:     cookieName,
 			Value:    "",
 			Path:     "/",
 			HttpOnly: true,
+			Secure:   isSecure,
+			SameSite: http.SameSiteLaxMode,
 			MaxAge:   -1,
 		})
 		w.Header().Set("Content-Type", "application/json")
@@ -165,7 +210,7 @@ func LogoutHandler() http.HandlerFunc {
 func fetchGoogleUser(accessToken string) (*googleUserInfo, error) {
 	req, _ := http.NewRequest("GET", googleUserURL, nil)
 	req.Header.Set("Authorization", "Bearer "+accessToken)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := googleHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

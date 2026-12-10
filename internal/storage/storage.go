@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,6 +18,7 @@ import (
 type Storage interface {
 	Save(ctx context.Context, subfolder string, filename string, r io.Reader) (storedPath string, err error)
 	Open(ctx context.Context, storedPath string) (io.ReadCloser, error)
+	Delete(ctx context.Context, storedPath string) error
 }
 
 type LocalStorage struct {
@@ -60,17 +62,25 @@ func (l *LocalStorage) Save(ctx context.Context, subfolder string, filename stri
 	return filepath.Join(cleanSub, uniqueName), nil
 }
 
-func (l *LocalStorage) Open(ctx context.Context, storedPath string) (io.ReadCloser, error) {
+// LocalPath resolves and validates storedPath within baseDir.
+func (l *LocalStorage) LocalPath(storedPath string) (string, bool) {
 	cleanPath := filepath.Clean(storedPath)
-	if strings.HasPrefix(cleanPath, "..") || filepath.IsAbs(cleanPath) {
-		return nil, fmt.Errorf("invalid path: directory traversal attempt")
+	if strings.HasPrefix(cleanPath, "..") || filepath.IsAbs(cleanPath) || cleanPath == "." {
+		return "", false
 	}
 
 	fullPath := filepath.Join(l.baseDir, cleanPath)
-	// Safety check: ensure resolved path is within baseDir
 	rel, err := filepath.Rel(l.baseDir, fullPath)
 	if err != nil || strings.HasPrefix(rel, "..") {
-		return nil, fmt.Errorf("invalid path: access outside base dir")
+		return "", false
+	}
+	return fullPath, true
+}
+
+func (l *LocalStorage) Open(ctx context.Context, storedPath string) (io.ReadCloser, error) {
+	fullPath, ok := l.LocalPath(storedPath)
+	if !ok {
+		return nil, fmt.Errorf("invalid path: directory traversal attempt")
 	}
 
 	f, err := os.Open(fullPath)
@@ -78,4 +88,16 @@ func (l *LocalStorage) Open(ctx context.Context, storedPath string) (io.ReadClos
 		return nil, err
 	}
 	return f, nil
+}
+
+func (l *LocalStorage) Delete(ctx context.Context, storedPath string) error {
+	fullPath, ok := l.LocalPath(storedPath)
+	if !ok {
+		return fmt.Errorf("invalid path: directory traversal attempt")
+	}
+	err := os.Remove(fullPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }

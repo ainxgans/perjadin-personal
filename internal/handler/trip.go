@@ -1,13 +1,18 @@
 package handler
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/maulana/perjadin-personal/internal/auth"
 	"github.com/maulana/perjadin-personal/internal/model"
+	"github.com/maulana/perjadin-personal/internal/storage"
 )
 
 type tripResponse struct {
@@ -145,9 +150,9 @@ func ListTrips(db *sql.DB) http.HandlerFunc {
 		rows, err := db.Query(`
 			SELECT `+tripSelectCols+`,
 				COALESCE(SUM(e.jumlah), 0) as total_expense,
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0) as pengeluaran_pribadi,
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0) as talangan_koperasi,
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%talangan%' THEN 1 ELSE 0 END), 0) as talangan_count,
+				COALESCE(SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') != 'koperasi' THEN e.jumlah ELSE 0 END), 0) as pengeluaran_pribadi,
+				COALESCE(SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') = 'koperasi' THEN e.jumlah ELSE 0 END), 0) as talangan_koperasi,
+				COALESCE(SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') = 'talangan' THEN 1 ELSE 0 END), 0) as talangan_count,
 				(t.user_id = $2) as is_owner,
 				u.name as owner_name,
 				0 as collabs_count
@@ -191,6 +196,42 @@ func ListTrips(db *sql.DB) http.HandlerFunc {
 			trips = []tripResponse{}
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"data": trips})
+	}
+}
+
+func validateDokumenURL(db *sql.DB, wsID, tripID string, rawURL *string) error {
+	if rawURL == nil || strings.TrimSpace(*rawURL) == "" {
+		return nil
+	}
+	clean := filepath.ToSlash(filepath.Clean(*rawURL))
+	if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") || !strings.HasPrefix(clean, "trips/") || !strings.HasSuffix(strings.ToLower(clean), ".pdf") {
+		return errors.New("dokumen_url tidak valid")
+	}
+	*rawURL = clean
+
+	var usedElsewhere bool
+	err := db.QueryRow(`
+		SELECT EXISTS(
+			SELECT 1 FROM trips
+			WHERE dokumen_url = $1 AND workspace_id != $2 AND ($3 = '' OR id::text != $3)
+		)
+	`, clean, wsID, tripID).Scan(&usedElsewhere)
+	if err != nil {
+		return err
+	}
+	if usedElsewhere {
+		return errors.New("dokumen tidak valid untuk workspace ini")
+	}
+	return nil
+}
+
+func cleanupUnusedDokumen(ctx context.Context, db *sql.DB, st storage.Storage, oldURL string) {
+	if st == nil || oldURL == "" {
+		return
+	}
+	var refs int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM trips WHERE dokumen_url = $1`, oldURL).Scan(&refs); err == nil && refs == 0 {
+		_ = st.Delete(ctx, oldURL)
 	}
 }
 
@@ -249,6 +290,14 @@ func CreateTrip(db *sql.DB) http.HandlerFunc {
 			dibayar = &t
 		}
 
+		if err := validateDokumenURL(db, wsID, "", input.DokumenURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if input.DokumenURL != nil && strings.TrimSpace(*input.DokumenURL) == "" {
+			input.DokumenURL = nil
+		}
+
 		initialStatus := model.StatusBerlangsung
 		today := time.Now().In(time.FixedZone("WIB", 7*3600)).Format("2006-01-02")
 		if selesai.Format("2006-01-02") < today {
@@ -302,9 +351,9 @@ func GetTrip(db *sql.DB) http.HandlerFunc {
 		err = db.QueryRow(`
 			SELECT `+tripSelectCols+`,
 				COALESCE(SUM(e.jumlah), 0),
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0),
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%koperasi%' THEN e.jumlah ELSE 0 END), 0),
-				COALESCE(SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%talangan%' THEN 1 ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') != 'koperasi' THEN e.jumlah ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') = 'koperasi' THEN e.jumlah ELSE 0 END), 0),
+				COALESCE(SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') = 'talangan' THEN 1 ELSE 0 END), 0),
 				t.user_id,
 				u.name as owner_name
 			FROM trips t
@@ -332,7 +381,11 @@ func GetTrip(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func UpdateTrip(db *sql.DB) http.HandlerFunc {
+func UpdateTrip(db *sql.DB, st ...storage.Storage) http.HandlerFunc {
+	var docStorage storage.Storage
+	if len(st) > 0 {
+		docStorage = st[0]
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := auth.UserIDFromContext(r.Context())
 		role := auth.RoleFromContext(r.Context())
@@ -380,6 +433,16 @@ func UpdateTrip(db *sql.DB) http.HandlerFunc {
 				&trip.EstimasiTransport, &trip.DokumenURL, &trip.DokumenNama, &trip.CreatedAt, &trip.UpdatedAt, &tripOwnerID)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+
+		var oldDokumenURL string
+		if trip.DokumenURL != nil {
+			oldDokumenURL = *trip.DokumenURL
+		}
+
+		if err := validateDokumenURL(db, trip.WorkspaceID, trip.ID, input.DokumenURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 
@@ -446,9 +509,14 @@ func UpdateTrip(db *sql.DB) http.HandlerFunc {
 			trip.SettlementNote = *input.SettlementNote
 		}
 		if input.DokumenURL != nil {
-			trip.DokumenURL = input.DokumenURL
+			if strings.TrimSpace(*input.DokumenURL) == "" {
+				trip.DokumenURL = nil
+				trip.DokumenNama = nil
+			} else {
+				trip.DokumenURL = input.DokumenURL
+			}
 		}
-		if input.DokumenNama != nil {
+		if input.DokumenNama != nil && trip.DokumenURL != nil {
 			trip.DokumenNama = input.DokumenNama
 		}
 
@@ -468,6 +536,14 @@ func UpdateTrip(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		newDokumenURL := ""
+		if trip.DokumenURL != nil {
+			newDokumenURL = *trip.DokumenURL
+		}
+		if oldDokumenURL != "" && oldDokumenURL != newDokumenURL {
+			cleanupUnusedDokumen(r.Context(), db, docStorage, oldDokumenURL)
+		}
+
 		// Re-fetch aggregate totals + owner name in one query
 		var totalExpense, pengeluaranPribadi, talanganKoperasi int64
 		var talanganCount int
@@ -475,9 +551,9 @@ func UpdateTrip(db *sql.DB) http.HandlerFunc {
 		db.QueryRow(`
 			SELECT
 				COALESCE((SELECT SUM(e.jumlah) FROM expenses e WHERE e.trip_id = $1), 0),
-				COALESCE((SELECT SUM(e.jumlah) FROM expenses e LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id WHERE e.trip_id = $1 AND LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0),
-				COALESCE((SELECT SUM(e.jumlah) FROM expenses e LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id WHERE e.trip_id = $1 AND LOWER(COALESCE(pm.nama, '')) LIKE '%koperasi%'), 0),
-				COALESCE((SELECT SUM(CASE WHEN LOWER(COALESCE(pm.nama, '')) LIKE '%talangan%' THEN 1 ELSE 0 END) FROM expenses e LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id WHERE e.trip_id = $1), 0),
+				COALESCE((SELECT SUM(e.jumlah) FROM expenses e LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id WHERE e.trip_id = $1 AND COALESCE(pm.billing_type, 'personal') != 'koperasi'), 0),
+				COALESCE((SELECT SUM(e.jumlah) FROM expenses e LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id WHERE e.trip_id = $1 AND COALESCE(pm.billing_type, 'personal') = 'koperasi'), 0),
+				COALESCE((SELECT SUM(CASE WHEN COALESCE(pm.billing_type, 'personal') = 'talangan' THEN 1 ELSE 0 END) FROM expenses e LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id WHERE e.trip_id = $1), 0),
 				COALESCE((SELECT name FROM users WHERE id = $2), '')
 		`, id, tripOwnerID).Scan(&totalExpense, &pengeluaranPribadi, &talanganKoperasi, &talanganCount, &ownerName)
 
@@ -487,7 +563,11 @@ func UpdateTrip(db *sql.DB) http.HandlerFunc {
 	}
 }
 
-func DeleteTrip(db *sql.DB) http.HandlerFunc {
+func DeleteTrip(db *sql.DB, st ...storage.Storage) http.HandlerFunc {
+	var docStorage storage.Storage
+	if len(st) > 0 {
+		docStorage = st[0]
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := auth.UserIDFromContext(r.Context())
 		role := auth.RoleFromContext(r.Context())
@@ -503,6 +583,9 @@ func DeleteTrip(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		var dokumenURL sql.NullString
+		_ = db.QueryRow("SELECT dokumen_url FROM trips WHERE id = $1", id).Scan(&dokumenURL)
+
 		result, err := db.Exec("DELETE FROM trips WHERE id = $1", id)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -512,6 +595,9 @@ func DeleteTrip(db *sql.DB) http.HandlerFunc {
 		if rows == 0 {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 			return
+		}
+		if dokumenURL.Valid && dokumenURL.String != "" {
+			cleanupUnusedDokumen(r.Context(), db, docStorage, dokumenURL.String)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

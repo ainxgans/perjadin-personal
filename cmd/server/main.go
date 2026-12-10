@@ -2,14 +2,18 @@ package main
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/maulana/perjadin-personal/internal/auth"
@@ -45,9 +49,11 @@ func main() {
 	// Auth routes
 	mux.HandleFunc("GET /auth/google", auth.GoogleLoginHandler(cfg))
 	mux.HandleFunc("GET /auth/google/callback", auth.GoogleCallbackHandler(cfg, database))
-	mux.HandleFunc("GET /auth/dev-login", auth.DevLoginHandler(cfg, database))
+	if cfg.DevMode {
+		mux.HandleFunc("GET /auth/dev-login", auth.DevLoginHandler(cfg, database))
+	}
 	mux.Handle("GET /auth/me", authMW(http.HandlerFunc(auth.MeHandler(database))))
-	mux.HandleFunc("POST /auth/logout", auth.LogoutHandler())
+	mux.HandleFunc("POST /auth/logout", auth.LogoutHandler(cfg.CookieSecure))
 
 	// Admin — Categories
 	mux.Handle("POST /api/admin/categories", authMW(adminMW(http.HandlerFunc(handler.CreateCategory(database)))))
@@ -98,8 +104,8 @@ func main() {
 	mux.Handle("POST /api/trips/parse-document", authMW(http.HandlerFunc(handler.ParseDocumentHandler(database, docStorage))))
 	mux.Handle("GET /api/trips/{id}", authMW(http.HandlerFunc(handler.GetTrip(database))))
 	mux.Handle("GET /api/trips/{id}/dokumen", authMW(http.HandlerFunc(handler.ServeTripDokumenHandler(database, docStorage))))
-	mux.Handle("PUT /api/trips/{id}", authMW(http.HandlerFunc(handler.UpdateTrip(database))))
-	mux.Handle("DELETE /api/trips/{id}", authMW(http.HandlerFunc(handler.DeleteTrip(database))))
+	mux.Handle("PUT /api/trips/{id}", authMW(http.HandlerFunc(handler.UpdateTrip(database, docStorage))))
+	mux.Handle("DELETE /api/trips/{id}", authMW(http.HandlerFunc(handler.DeleteTrip(database, docStorage))))
 
 	// Dashboard & Analytics
 	mux.Handle("GET /api/dashboard", authMW(http.HandlerFunc(handler.GetDashboard(database))))
@@ -144,9 +150,23 @@ func main() {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	log.Printf("server starting on :%s", cfg.Port)
-	if err := srv.ListenAndServe(); err != nil {
-		log.Fatalf("server: %v", err)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("server starting on :%s", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("server: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("shutting down server...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("server shutdown error: %v", err)
 	}
 }
 
@@ -194,6 +214,10 @@ func (g *gzipResponseWriter) Write(b []byte) (int, error) {
 	return g.gz.Write(b)
 }
 
+func (g *gzipResponseWriter) Unwrap() http.ResponseWriter {
+	return g.ResponseWriter
+}
+
 func (g *gzipResponseWriter) Close() {
 	if g.gz != nil {
 		_ = g.gz.Close()
@@ -202,11 +226,22 @@ func (g *gzipResponseWriter) Close() {
 	}
 }
 
+func isPrecompressedPath(p string) bool {
+	ext := strings.ToLower(filepath.Ext(p))
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".webp", ".woff2", ".pdf", ".gz", ".br":
+		return true
+	default:
+		return false
+	}
+}
+
 func gzipMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
 			strings.HasSuffix(r.URL.Path, "/dokumen") ||
 			strings.HasPrefix(r.URL.Path, "/icons/") ||
+			isPrecompressedPath(r.URL.Path) ||
 			r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return

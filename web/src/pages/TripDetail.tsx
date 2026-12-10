@@ -27,22 +27,34 @@ import {
   ExternalLinkIcon,
   FileTextIcon,
   XIcon,
+  MoreHorizontalIcon,
+  PrinterIcon,
 } from '../components/Icons';
 import { formatDateIndo, formatTripDateIndo, getTodayWIB } from '../utils/date';
 import { formatRp } from '../store/privacy';
 
-const getPaymentTextClass = (method: string) => {
-  const m = (method || '').toLowerCase();
+const getPaymentTextClass = (exp: Expense) => {
+  const bt = exp.payment_method_billing_type;
+  if (bt === 'koperasi') return 'text-emerald';
+  if (bt === 'talangan') return 'text-amber';
+  const m = (exp.payment_method_nama || '').toLowerCase();
   if (m.includes('koperasi')) return 'text-emerald';
   if (m.includes('talangan')) return 'text-amber';
   return '';
 };
 
+const isTalanganExpense = (exp: Expense) => {
+  if (exp.payment_method_billing_type) return exp.payment_method_billing_type === 'talangan';
+  return (exp.payment_method_nama || '').toLowerCase().includes('talangan');
+};
+
 const TripDetail: Component = () => {
   const params = useParams();
   const navigate = useNavigate();
-  const [trip, { refetch: refetchTrip }] = createResource(() => params.id, getTrip);
-  const [expenses, { refetch: refetchExpenses }] = createResource(() => params.id, getExpenses);
+  const [trip, { refetch: refetchTrip, mutate: mutateTrip }] = createResource(() => params.id, getTrip);
+  const [expenses, { refetch: refetchExpenses, mutate: mutateExpenses }] = createResource(() => params.id, getExpenses);
+
+  let overflowRef: HTMLDivElement | undefined;
 
   onMount(() => {
     const onRefresh = () => {
@@ -50,20 +62,30 @@ const TripDetail: Component = () => {
       refetchExpenses();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && showPayoutModal() && !savingPayout()) {
-        setShowPayoutModal(false);
+      if (e.key === 'Escape') {
+        if (showOverflow()) setShowOverflow(false);
+        if (showPayoutModal() && !savingPayout()) setShowPayoutModal(false);
+      }
+    };
+    const onDocClick = (e: MouseEvent) => {
+      if (showOverflow() && overflowRef && !overflowRef.contains(e.target as Node)) {
+        setShowOverflow(false);
       }
     };
     window.addEventListener('perjadin:refresh', onRefresh);
     window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('click', onDocClick);
     onCleanup(() => {
       window.removeEventListener('perjadin:refresh', onRefresh);
       window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('click', onDocClick);
     });
   });
 
   const [showForm, setShowForm] = createSignal(false);
   const [editingExpense, setEditingExpense] = createSignal<Expense | null>(null);
+  const [prefillExpense, setPrefillExpense] = createSignal<Partial<Expense> | null>(null);
+  const [showOverflow, setShowOverflow] = createSignal(false);
   const [copiedLink, setCopiedLink] = createSignal(false);
   const [copiedDest, setCopiedDest] = createSignal(false);
   const [updatingStatus, setUpdatingStatus] = createSignal(false);
@@ -108,9 +130,9 @@ const TripDetail: Component = () => {
       if (amt !== null) {
         payload.uang_dinas = amt;
       }
-      await updateTrip(t.id, payload);
+      const updated = await updateTrip(t.id, payload);
+      mutateTrip(updated);
       setShowPayoutModal(false);
-      refetchTrip();
       toast.success('Pencairan dicatat dan perjalanan selesai');
     } catch (err: any) {
       toast.error(err?.message || 'Gagal mencatat pencairan');
@@ -133,8 +155,8 @@ const TripDetail: Component = () => {
       if (newStatus === 'lunas' && !t.tanggal_dibayar) {
         payload.tanggal_dibayar = getTodayWIB();
       }
-      await updateTrip(t.id, payload);
-      refetchTrip();
+      const updated = await updateTrip(t.id, payload);
+      mutateTrip(updated);
       toast.success('Status perjalanan diperbarui');
     } catch (err: any) {
       toast.error(err?.message || 'Gagal memperbarui status');
@@ -232,9 +254,9 @@ const TripDetail: Component = () => {
         navigate('/');
       } else {
         await deleteExpense(target.id);
+        mutateExpenses((prev) => (prev || []).filter((e) => e.id !== target.id));
         toast.success('Pengeluaran dihapus');
         setConfirmState(null);
-        refetchExpenses();
         refetchTrip();
       }
     } catch (err: any) {
@@ -248,26 +270,38 @@ const TripDetail: Component = () => {
     const wasEdit = !!editingExpense();
     setShowForm(false);
     setEditingExpense(null);
+    setPrefillExpense(null);
     refetchExpenses();
     refetchTrip();
     toast.success(wasEdit ? 'Pengeluaran diperbarui' : 'Pengeluaran ditambahkan');
   };
 
   const openEdit = (exp: Expense) => {
+    setPrefillExpense(null);
     setEditingExpense(exp);
+    setShowForm(true);
+  };
+
+  const openDuplicate = (exp: Expense) => {
+    setEditingExpense(null);
+    setPrefillExpense({
+      category_id: exp.category_id,
+      payment_method_id: exp.payment_method_id,
+      deskripsi: exp.deskripsi,
+      jumlah: exp.jumlah,
+    });
     setShowForm(true);
   };
 
   const filteredExpenses = () => {
     const exps = expenses() || [];
     if (expenseFilter() === 'talangan') {
-      return exps.filter((e) => (e.payment_method_nama || '').toLowerCase().includes('talangan'));
+      return exps.filter(isTalanganExpense);
     }
     return exps;
   };
 
-  const talanganCount = () =>
-    (expenses() || []).filter((e) => (e.payment_method_nama || '').toLowerCase().includes('talangan')).length;
+  const talanganCount = () => (expenses() || []).filter(isTalanganExpense).length;
 
   const groupedExpenses = () => {
     const exps = filteredExpenses();
@@ -293,7 +327,7 @@ const TripDetail: Component = () => {
 
   return (
     <div class="page" style="padding-bottom: 7rem;">
-      <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
+      <div class="detail-back-bar" style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem;">
         <A href="/" class="btn-icon-subtle" aria-label="Kembali ke Dashboard">
           <ArrowLeftIcon size={16} />
         </A>
@@ -502,21 +536,29 @@ const TripDetail: Component = () => {
                 </div>
               </Show>
 
-              <Show when={t().is_owner}>
-                <div class="detail-hero-actions">
-                  <select
-                    class="form-control detail-status-select"
-                    aria-label="Ubah status perjalanan"
-                    value={t().status}
-                    disabled={updatingStatus()}
-                    onChange={(e) => handleStatusChange(e.currentTarget.value, e.currentTarget)}
-                  >
-                    <option value="berlangsung">Berlangsung</option>
-                    <option value="selesai">Proses · Urus Berkas</option>
-                    <option value="diajukan">Proses · Pembayaran</option>
-                    <option value="lunas">Selesai</option>
-                  </select>
-                  <Show when={t().uang_dinas == null}>
+              <div class="detail-hero-actions">
+                <Show when={t().is_owner}>
+                  <Show when={t().status === 'berlangsung'}>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      disabled={updatingStatus()}
+                      onClick={() => handleStatusChange('selesai')}
+                    >
+                      <CheckIcon size={13} /> Selesai Dinas
+                    </button>
+                  </Show>
+                  <Show when={t().status === 'selesai'}>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-primary"
+                      disabled={updatingStatus()}
+                      onClick={() => handleStatusChange('diajukan')}
+                    >
+                      <CheckIcon size={13} /> Sudah TTD
+                    </button>
+                  </Show>
+                  <Show when={t().status === 'diajukan' || (t().status !== 'berlangsung' && t().status !== 'selesai' && t().status !== 'lunas' && t().uang_dinas == null)}>
                     <button
                       type="button"
                       class="btn btn-sm btn-primary"
@@ -525,30 +567,98 @@ const TripDetail: Component = () => {
                       <CheckIcon size={13} /> Catat Uang Masuk
                     </button>
                   </Show>
-                  <Show when={t().status === 'selesai'}>
+                  <Show when={t().status === 'lunas'}>
                     <button
                       type="button"
-                      class="btn btn-sm btn-outline"
-                      style="color: var(--amber); border-color: var(--amber-border); background: var(--amber-bg);"
-                      disabled={updatingStatus()}
-                      onClick={() => handleStatusChange('diajukan')}
+                      class="btn btn-sm btn-primary"
+                      onClick={() => window.print()}
                     >
-                      <CheckIcon size={13} /> Sudah TTD
+                      <PrinterIcon size={14} /> Cetak Ringkasan
                     </button>
                   </Show>
-                  <A href={'/trips/' + params.id + '/edit'} class="btn btn-sm btn-secondary">
-                    <EditIcon size={14} /> Edit
-                  </A>
+                </Show>
+
+                <Show when={!t().is_owner || t().status !== 'lunas'}>
                   <button
                     type="button"
-                    class="btn btn-sm btn-outline"
-                    style="color: var(--rose);"
-                    onClick={handleDeleteTrip}
+                    class="btn btn-sm btn-secondary"
+                    onClick={() => window.print()}
                   >
-                    <TrashIcon size={14} /> Hapus
+                    <PrinterIcon size={14} /> Cetak
                   </button>
-                </div>
-              </Show>
+                </Show>
+
+                <Show when={t().is_owner}>
+                  <div class="overflow-menu-wrap" ref={overflowRef}>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-secondary"
+                      aria-haspopup="menu"
+                      aria-expanded={showOverflow()}
+                      aria-label="Opsi lainnya"
+                      onClick={() => setShowOverflow((v) => !v)}
+                    >
+                      <MoreHorizontalIcon size={15} />
+                    </button>
+                    <Show when={showOverflow()}>
+                      <div class="overflow-menu" role="menu">
+                        <div class="overflow-menu-label">Ubah Status</div>
+                        <div style="padding: 0.25rem 0.375rem;">
+                          <select
+                            class="form-control detail-status-select"
+                            aria-label="Ubah status perjalanan"
+                            value={t().status}
+                            disabled={updatingStatus()}
+                            onChange={(e) => {
+                              setShowOverflow(false);
+                              handleStatusChange(e.currentTarget.value, e.currentTarget);
+                            }}
+                          >
+                            <option value="berlangsung">Berlangsung</option>
+                            <option value="selesai">Proses · Urus Berkas</option>
+                            <option value="diajukan">Proses · Pembayaran</option>
+                            <option value="lunas">Selesai</option>
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          class="overflow-menu-item"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowOverflow(false);
+                            openPayoutModal();
+                          }}
+                        >
+                          <CheckIcon size={14} />
+                          <span>{t().uang_dinas != null ? 'Edit Uang Masuk' : 'Catat Uang Masuk'}</span>
+                        </button>
+                        <A
+                          href={'/trips/' + params.id + '/edit'}
+                          class="overflow-menu-item"
+                          role="menuitem"
+                          onClick={() => setShowOverflow(false)}
+                        >
+                          <EditIcon size={14} />
+                          <span>Edit Perjalanan</span>
+                        </A>
+                        <div class="overflow-menu-divider" />
+                        <button
+                          type="button"
+                          class="overflow-menu-item danger"
+                          role="menuitem"
+                          onClick={() => {
+                            setShowOverflow(false);
+                            handleDeleteTrip();
+                          }}
+                        >
+                          <TrashIcon size={14} />
+                          <span>Hapus Perjalanan</span>
+                        </button>
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
             </div>
 
             {/* Expenses Header */}
@@ -646,7 +756,7 @@ const TripDetail: Component = () => {
                                 <div class="expense-row-meta">
                                   <span>{formatDateIndo(exp.tanggal)}</span>
                                   <span>·</span>
-                                  <span class={getPaymentTextClass(exp.payment_method_nama)} style="font-weight: 600;">
+                                  <span class={getPaymentTextClass(exp)} style="font-weight: 600;">
                                     {exp.payment_method_nama}
                                   </span>
                                 </div>
@@ -658,27 +768,38 @@ const TripDetail: Component = () => {
                                 >
                                   <span class="expense-row-amount amount">{formatRp(exp.jumlah)}</span>
                                 </Show>
-                                <Show when={exp.can_edit !== false}>
+                                <div class="expense-row-actions" style="display: flex; align-items: center; gap: 0.25rem;">
                                   <button
                                     type="button"
                                     class="btn-icon-subtle"
-                                    onClick={() => openEdit(exp)}
-                                    title="Edit"
-                                    aria-label="Edit pengeluaran"
+                                    onClick={() => openDuplicate(exp)}
+                                    title="Duplikasi"
+                                    aria-label="Duplikasi pengeluaran"
                                   >
-                                    <EditIcon size={14} />
+                                    <CopyIcon size={14} />
                                   </button>
-                                  <button
-                                    type="button"
-                                    class="btn-icon-subtle"
-                                    style="color: var(--rose);"
-                                    onClick={() => handleDeleteExpense(exp)}
-                                    title="Hapus"
-                                    aria-label="Hapus pengeluaran"
-                                  >
-                                    <TrashIcon size={14} />
-                                  </button>
-                                </Show>
+                                  <Show when={exp.can_edit !== false}>
+                                    <button
+                                      type="button"
+                                      class="btn-icon-subtle"
+                                      onClick={() => openEdit(exp)}
+                                      title="Edit"
+                                      aria-label="Edit pengeluaran"
+                                    >
+                                      <EditIcon size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="btn-icon-subtle"
+                                      style="color: var(--rose);"
+                                      onClick={() => handleDeleteExpense(exp)}
+                                      title="Hapus"
+                                      aria-label="Hapus pengeluaran"
+                                    >
+                                      <TrashIcon size={14} />
+                                    </button>
+                                  </Show>
+                                </div>
                               </div>
                             </div>
                           )}
@@ -710,8 +831,9 @@ const TripDetail: Component = () => {
         <ExpenseForm
           tripId={params.id!}
           expense={editingExpense()}
+          prefill={prefillExpense()}
           defaultDate={getInitialExpenseDate()}
-          onClose={() => { setShowForm(false); setEditingExpense(null); }}
+          onClose={() => { setShowForm(false); setEditingExpense(null); setPrefillExpense(null); }}
           onSaved={handleExpenseSaved}
         />
       </Show>

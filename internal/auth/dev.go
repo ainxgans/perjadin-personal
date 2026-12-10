@@ -4,9 +4,17 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/maulana/perjadin-personal/internal/config"
 )
+
+func safeRedirectPath(raw string) string {
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, "\r\n") {
+		return raw
+	}
+	return "/"
+}
 
 func DevLoginHandler(cfg config.Config, db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -44,14 +52,12 @@ func DevLoginHandler(cfg config.Config, db *sql.DB) http.HandlerFunc {
 			Value:    token,
 			Path:     "/",
 			HttpOnly: true,
+			Secure:   cfg.CookieSecure,
 			SameSite: http.SameSiteLaxMode,
 			MaxAge:   int(tokenExpiry.Seconds()),
 		})
 
-		redirect := r.URL.Query().Get("redirect")
-		if redirect == "" {
-			redirect = "/"
-		}
+		redirect := safeRedirectPath(r.URL.Query().Get("redirect"))
 		http.Redirect(w, r, redirect, http.StatusTemporaryRedirect)
 	}
 }

@@ -31,7 +31,7 @@ func GetDashboard(db *sql.DB) http.HandlerFunc {
 					FROM expenses e
 					JOIN ws_trips t ON e.trip_id = t.id
 					JOIN payment_methods pm ON e.payment_method_id = pm.id
-					WHERE LOWER(pm.nama) LIKE '%talangan%' AND t.status != 'lunas'
+					WHERE COALESCE(pm.billing_type, 'personal') = 'talangan' AND t.status != 'lunas'
 				), 0),
 				COALESCE((
 					SELECT SUM(uang_dinas)

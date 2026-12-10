@@ -10,20 +10,21 @@ import (
 )
 
 type expenseResponse struct {
-	ID                string    `json:"id"`
-	TripID            string    `json:"trip_id"`
-	UserID            *string   `json:"user_id,omitempty"`
-	UserName          string    `json:"user_name,omitempty"`
-	UserAvatar        string    `json:"user_avatar,omitempty"`
-	CategoryID        string    `json:"category_id"`
-	CategoryNama      string    `json:"category_nama"`
-	PaymentMethodID   string    `json:"payment_method_id"`
-	PaymentMethodNama string    `json:"payment_method_nama"`
-	Deskripsi         string    `json:"deskripsi"`
-	Jumlah            int64     `json:"jumlah"`
-	Tanggal           string    `json:"tanggal"`
-	CanEdit           bool      `json:"can_edit"`
-	CreatedAt         time.Time `json:"created_at"`
+	ID                       string    `json:"id"`
+	TripID                   string    `json:"trip_id"`
+	UserID                   *string   `json:"user_id,omitempty"`
+	UserName                 string    `json:"user_name,omitempty"`
+	UserAvatar               string    `json:"user_avatar,omitempty"`
+	CategoryID               string    `json:"category_id"`
+	CategoryNama             string    `json:"category_nama"`
+	PaymentMethodID          string    `json:"payment_method_id"`
+	PaymentMethodNama        string    `json:"payment_method_nama"`
+	PaymentMethodBillingType string    `json:"payment_method_billing_type"`
+	Deskripsi                string    `json:"deskripsi"`
+	Jumlah                   int64     `json:"jumlah"`
+	Tanggal                  string    `json:"tanggal"`
+	CanEdit                  bool      `json:"can_edit"`
+	CreatedAt                time.Time `json:"created_at"`
 }
 
 func ListExpenses(db *sql.DB) http.HandlerFunc {
@@ -45,7 +46,7 @@ func ListExpenses(db *sql.DB) http.HandlerFunc {
 
 		rows, err := db.Query(`
 			SELECT e.id, e.trip_id, e.user_id, COALESCE(u.name, ''), COALESCE(u.avatar_url, ''),
-				e.category_id, c.nama, e.payment_method_id, pm.nama,
+				e.category_id, c.nama, e.payment_method_id, pm.nama, COALESCE(pm.billing_type, 'personal'),
 				e.deskripsi, e.jumlah, e.tanggal, e.created_at
 			FROM expenses e
 			JOIN categories c ON e.category_id = c.id
@@ -66,7 +67,7 @@ func ListExpenses(db *sql.DB) http.HandlerFunc {
 			var tanggal time.Time
 			var authorID sql.NullString
 			if err := rows.Scan(&e.ID, &e.TripID, &authorID, &e.UserName, &e.UserAvatar,
-				&e.CategoryID, &e.CategoryNama, &e.PaymentMethodID, &e.PaymentMethodNama,
+				&e.CategoryID, &e.CategoryNama, &e.PaymentMethodID, &e.PaymentMethodNama, &e.PaymentMethodBillingType,
 				&e.Deskripsi, &e.Jumlah, &tanggal, &e.CreatedAt); err != nil {
 				continue
 			}
@@ -131,14 +132,15 @@ func CreateExpense(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		var catNama, pmNama, userName, userAvatar string
+		var catNama, pmNama, pmBillingType, userName, userAvatar string
 		err = db.QueryRow(`
 			SELECT
 				COALESCE((SELECT nama FROM categories WHERE id = $1), ''),
 				COALESCE((SELECT nama FROM payment_methods WHERE id = $2), ''),
+				COALESCE((SELECT billing_type FROM payment_methods WHERE id = $2), 'personal'),
 				COALESCE((SELECT name FROM users WHERE id = $3), ''),
 				COALESCE((SELECT avatar_url FROM users WHERE id = $3), '')
-		`, input.CategoryID, input.PaymentMethodID, userID).Scan(&catNama, &pmNama, &userName, &userAvatar)
+		`, input.CategoryID, input.PaymentMethodID, userID).Scan(&catNama, &pmNama, &pmBillingType, &userName, &userAvatar)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -168,6 +170,7 @@ func CreateExpense(db *sql.DB) http.HandlerFunc {
 		e.CanEdit = true
 		e.CategoryNama = catNama
 		e.PaymentMethodNama = pmNama
+		e.PaymentMethodBillingType = pmBillingType
 		e.UserName = userName
 		e.UserAvatar = userAvatar
 
@@ -266,7 +269,7 @@ func UpdateExpense(db *sql.DB) http.HandlerFunc {
 		var authorID sql.NullString
 		db.QueryRow(`
 			SELECT e.id, e.trip_id, e.user_id, COALESCE(u.name, ''), COALESCE(u.avatar_url, ''),
-				e.category_id, c.nama, e.payment_method_id, pm.nama,
+				e.category_id, c.nama, e.payment_method_id, pm.nama, COALESCE(pm.billing_type, 'personal'),
 				e.deskripsi, e.jumlah, e.tanggal, e.created_at
 			FROM expenses e
 			JOIN categories c ON e.category_id = c.id
@@ -274,7 +277,7 @@ func UpdateExpense(db *sql.DB) http.HandlerFunc {
 			LEFT JOIN users u ON e.user_id = u.id
 			WHERE e.id = $1
 		`, id).Scan(&e.ID, &e.TripID, &authorID, &e.UserName, &e.UserAvatar,
-			&e.CategoryID, &e.CategoryNama, &e.PaymentMethodID, &e.PaymentMethodNama,
+			&e.CategoryID, &e.CategoryNama, &e.PaymentMethodID, &e.PaymentMethodNama, &e.PaymentMethodBillingType,
 			&e.Deskripsi, &e.Jumlah, &tgl, &e.CreatedAt)
 		if authorID.Valid {
 			e.UserID = &authorID.String

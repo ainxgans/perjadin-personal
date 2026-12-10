@@ -1,9 +1,10 @@
 import { Component, Show } from 'solid-js';
 import { A, useLocation } from '@solidjs/router';
 import { logout, type User } from '../api';
-import { PlaneIcon, LogoutIcon, EyeIcon, EyeOffIcon } from './Icons';
+import { PlaneIcon, LogoutIcon, EyeIcon, EyeOffIcon, SunIcon, MoonIcon, MonitorIcon } from './Icons';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import { hideAmounts, toggleHideAmounts } from '../store/privacy';
+import { theme, cycleTheme } from '../store/theme';
 
 const Navbar: Component<{ user: User | null; onLogout: () => void }> = (props) => {
   const location = useLocation();
@@ -50,6 +51,23 @@ const Navbar: Component<{ user: User | null; onLogout: () => void }> = (props) =
 
           <div class="nav-right">
             <WorkspaceSwitcher />
+            <button
+              type="button"
+              onClick={cycleTheme}
+              class="btn-icon-subtle"
+              title={
+                theme() === 'dark'
+                  ? 'Tema: Gelap (ketuk untuk ubah)'
+                  : theme() === 'light'
+                  ? 'Tema: Terang (ketuk untuk ubah)'
+                  : 'Tema: Ikuti Sistem (ketuk untuk ubah)'
+              }
+              aria-label="Ubah tema tampilan"
+            >
+              <Show when={theme() === 'dark'} fallback={<Show when={theme() === 'light'} fallback={<MonitorIcon size={16} />}><SunIcon size={16} /></Show>}>
+                <MoonIcon size={16} />
+              </Show>
+            </button>
             <button
               type="button"
               onClick={toggleHideAmounts}

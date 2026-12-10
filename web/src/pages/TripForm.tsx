@@ -1,7 +1,7 @@
 import { Component, createSignal, createResource, onMount, Show } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { createTrip, updateTrip, getTrip, getSBMRates, parseDocument, type SBMRate } from '../api';
-import { ArrowLeftIcon, UploadIcon, FileTextIcon, TrashIcon, CheckIcon } from '../components/Icons';
+import { ArrowLeftIcon, UploadIcon, FileTextIcon, TrashIcon, CheckIcon, ChevronDownIcon } from '../components/Icons';
 import CreatableSelect from '../components/CreatableSelect';
 import CurrencyInput from '../components/CurrencyInput';
 import { formatRp } from '../store/privacy';
@@ -35,6 +35,7 @@ const TripForm: Component = () => {
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [initialLoading, setInitialLoading] = createSignal(isEdit);
+  const [showPayoutSection, setShowPayoutSection] = createSignal(isEdit);
 
   const tripDays = () => {
     if (!mulai() || !selesai()) return 0;
@@ -131,6 +132,9 @@ const TripForm: Component = () => {
         if (t.tanggal_dibayar) setDibayar(t.tanggal_dibayar);
         if (t.status) setStatus(t.status);
         if (t.settlement_note) setSettlementNote(t.settlement_note);
+        if (t.uang_dinas != null || t.tanggal_dibayar || t.settlement_note) {
+          setShowPayoutSection(true);
+        }
       } catch (err: any) {
         setError(err?.message || 'Gagal memuat data perjalanan');
       } finally {
@@ -390,28 +394,30 @@ const TripForm: Component = () => {
               />
             </div>
 
-            <div class="form-group">
-              <label for="mulai">Tanggal Mulai</label>
-              <input
-                id="mulai"
-                type="date"
-                class="form-control"
-                value={mulai()}
-                onInput={(e) => setMulai(e.currentTarget.value)}
-                required
-              />
-            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="mulai">Tanggal Mulai</label>
+                <input
+                  id="mulai"
+                  type="date"
+                  class="form-control"
+                  value={mulai()}
+                  onInput={(e) => setMulai(e.currentTarget.value)}
+                  required
+                />
+              </div>
 
-            <div class="form-group">
-              <label for="selesai">Tanggal Selesai</label>
-              <input
-                id="selesai"
-                type="date"
-                class="form-control"
-                value={selesai()}
-                onInput={(e) => setSelesai(e.currentTarget.value)}
-                required
-              />
+              <div class="form-group">
+                <label for="selesai">Tanggal Selesai</label>
+                <input
+                  id="selesai"
+                  type="date"
+                  class="form-control"
+                  value={selesai()}
+                  onInput={(e) => setSelesai(e.currentTarget.value)}
+                  required
+                />
+              </div>
             </div>
 
             {/* Kalkulator Pagu Monita (Uang Harian + Transport) */}
@@ -501,23 +507,6 @@ const TripForm: Component = () => {
               )}
             </Show>
 
-            {isEdit && (
-              <div class="form-group">
-                <label for="status">Status</label>
-                <select
-                  id="status"
-                  class="form-control"
-                  value={status()}
-                  onChange={(e) => setStatus(e.currentTarget.value)}
-                >
-                  <option value="berlangsung">Berlangsung (by date)</option>
-                  <option value="selesai">Proses · Urus Berkas (Belum TTD)</option>
-                  <option value="diajukan">Proses · Pembayaran (Sudah TTD)</option>
-                  <option value="lunas">Selesai</option>
-                </select>
-              </div>
-            )}
-
             <div class="form-group">
               <label for="nominalMonita">Estimasi Monita (Opsional)</label>
               <CurrencyInput
@@ -528,29 +517,6 @@ const TripForm: Component = () => {
                 placeholder="0"
               />
               <p class="form-hint">Perkiraan pagu dari jumlah hari, uang harian, dan transport sebelum potongan.</p>
-            </div>
-
-            <div class="form-group">
-              <label for="uangDinas">Uang Masuk Rekening (Opsional)</label>
-              <CurrencyInput
-                id="uangDinas"
-                allowEmpty
-                value={uangDinas()}
-                onInput={setUangDinas}
-                placeholder="0"
-              />
-              <p class="form-hint">Nominal yang cair ke rekening, biasanya sudah dipotong hotel atau tiket koperasi, tapi belum dikurangi pengeluaran pribadi.</p>
-            </div>
-
-            <div class="form-group">
-              <label for="dibayar">Tanggal Pencairan / Dibayar (Opsional)</label>
-              <input
-                id="dibayar"
-                type="date"
-                class="form-control"
-                value={dibayar()}
-                onInput={(e) => setDibayar(e.currentTarget.value)}
-              />
             </div>
 
             <div class="form-group">
@@ -578,17 +544,75 @@ const TripForm: Component = () => {
               />
             </div>
 
-            <div class="form-group">
-              <label for="settlementNote">Catatan Pencairan / Klaim (Opsional)</label>
-              <textarea
-                id="settlementNote"
-                class="form-control"
-                rows="2"
-                value={settlementNote()}
-                onInput={(e) => setSettlementNote(e.currentTarget.value)}
-                placeholder="Catatan terkait klaim atau pencairan..."
-                style="resize: vertical;"
-              />
+            <div class="collapsible-section">
+              <button
+                type="button"
+                class="collapsible-trigger"
+                aria-expanded={showPayoutSection()}
+                onClick={() => setShowPayoutSection((v) => !v)}
+              >
+                <span>Pencairan &amp; Pelunasan (Opsional)</span>
+                <ChevronDownIcon
+                  size={16}
+                  style={showPayoutSection() ? 'transform: rotate(180deg); transition: transform 150ms ease;' : 'transition: transform 150ms ease;'}
+                />
+              </button>
+              <Show when={showPayoutSection()}>
+                <div class="collapsible-body">
+                  {isEdit && (
+                    <div class="form-group" style="margin-top: 0.75rem;">
+                      <label for="status">Status</label>
+                      <select
+                        id="status"
+                        class="form-control"
+                        value={status()}
+                        onChange={(e) => setStatus(e.currentTarget.value)}
+                      >
+                        <option value="berlangsung">Berlangsung (by date)</option>
+                        <option value="selesai">Proses · Urus Berkas (Belum TTD)</option>
+                        <option value="diajukan">Proses · Pembayaran (Sudah TTD)</option>
+                        <option value="lunas">Selesai</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div class="form-group" style={isEdit ? undefined : 'margin-top: 0.75rem;'}>
+                    <label for="uangDinas">Uang Masuk Rekening (Opsional)</label>
+                    <CurrencyInput
+                      id="uangDinas"
+                      allowEmpty
+                      value={uangDinas()}
+                      onInput={setUangDinas}
+                      placeholder="0"
+                    />
+                    <p class="form-hint">Nominal yang cair ke rekening, biasanya sudah dipotong hotel atau tiket koperasi, tapi belum dikurangi pengeluaran pribadi.</p>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="dibayar">Tanggal Pencairan / Dibayar (Opsional)</label>
+                    <input
+                      id="dibayar"
+                      type="date"
+                      class="form-control"
+                      value={dibayar()}
+                      onInput={(e) => setDibayar(e.currentTarget.value)}
+                    />
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label for="settlementNote">Catatan Pencairan / Klaim (Opsional)</label>
+                    <textarea
+                      id="settlementNote"
+                      class="form-control"
+                      rows="2"
+                      value={settlementNote()}
+                      onInput={(e) => setSettlementNote(e.currentTarget.value)}
+                      placeholder="Catatan terkait klaim atau pencairan..."
+                      style="resize: vertical;"
+                    />
+                  </div>
+                </div>
+              </Show>
             </div>
 
             {error() && <p class="text-rose" style="margin-bottom: 1rem; font-size: 0.8125rem;">{error()}</p>}

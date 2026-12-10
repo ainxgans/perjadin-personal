@@ -18,10 +18,23 @@ type Category struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+const (
+	BillingPersonal = "personal"
+	BillingTalangan = "talangan"
+	BillingKoperasi = "koperasi"
+)
+
+var ValidBillingTypes = map[string]bool{
+	BillingPersonal: true,
+	BillingTalangan: true,
+	BillingKoperasi: true,
+}
+
 type PaymentMethod struct {
-	ID        string    `json:"id"`
-	Nama      string    `json:"nama"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          string    `json:"id"`
+	Nama        string    `json:"nama"`
+	BillingType string    `json:"billing_type"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // Trip status flow: berlangsung → selesai → diajukan → lunas

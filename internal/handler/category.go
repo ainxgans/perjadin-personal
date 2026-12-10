@@ -27,6 +27,7 @@ func ListCategories(db *sql.DB) http.HandlerFunc {
 		if cats == nil {
 			cats = []map[string]interface{}{}
 		}
+		w.Header().Set("Cache-Control", "private, max-age=60")
 		writeJSON(w, http.StatusOK, map[string]interface{}{"data": cats})
 	}
 }

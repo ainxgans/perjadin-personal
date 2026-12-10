@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/maulana/perjadin-personal/internal/auth"
 )
@@ -28,6 +29,13 @@ type DestinationStat struct {
 	Percentage int    `json:"percentage"`
 }
 
+type MonthlyCashflowStat struct {
+	Month     string `json:"month"`
+	Income    int64  `json:"income"`
+	Expense   int64  `json:"expense"`
+	TripCount int    `json:"trip_count"`
+}
+
 type AnalyticsData struct {
 	TotalExpensesRp      int64                   `json:"total_expenses_rp"`
 	PersonalExpensesRp   int64                   `json:"personal_expenses_rp"`
@@ -44,6 +52,7 @@ type AnalyticsData struct {
 	Categories           []CategorySpending      `json:"categories"`
 	PaymentMethods       []PaymentMethodSpending `json:"payment_methods"`
 	Destinations         []DestinationStat       `json:"destinations"`
+	MonthlyCashflow      []MonthlyCashflowStat   `json:"monthly_cashflow"`
 	AvailableYears       []int                   `json:"available_years"`
 }
 
@@ -62,11 +71,18 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 			year = 0
 		}
 
+		var startDate, endDate interface{}
+		if year > 0 {
+			startDate = time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
+			endDate = time.Date(year+1, 1, 1, 0, 0, 0, 0, time.UTC)
+		}
+
 		data := AnalyticsData{
-			Categories:     []CategorySpending{},
-			PaymentMethods: []PaymentMethodSpending{},
-			Destinations:   []DestinationStat{},
-			AvailableYears: []int{},
+			Categories:      []CategorySpending{},
+			PaymentMethods:  []PaymentMethodSpending{},
+			Destinations:    []DestinationStat{},
+			MonthlyCashflow: []MonthlyCashflowStat{},
+			AvailableYears:  []int{},
 		}
 
 		// 0. Available years in this workspace
@@ -94,7 +110,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 				SELECT id, status, uang_dinas, tanggal_mulai, tanggal_selesai
 				FROM trips
 				WHERE workspace_id = $1
-					AND ($2 = 0 OR EXTRACT(YEAR FROM tanggal_mulai) = $2)
+					AND ($2::date IS NULL OR (tanggal_mulai >= $2::date AND tanggal_mulai < $3::date))
 			),
 			trip_stats AS (
 				SELECT
@@ -108,9 +124,9 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 			exp_stats AS (
 				SELECT
 					COALESCE(SUM(e.jumlah), 0) AS total_expenses,
-					COALESCE(SUM(e.jumlah) FILTER (WHERE LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0) AS personal_expenses,
-					COALESCE(SUM(e.jumlah) FILTER (WHERE t.uang_dinas IS NOT NULL AND LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0) AS paid_personal_expenses,
-					COALESCE(SUM(e.jumlah) FILTER (WHERE t.status = 'lunas' AND LOWER(COALESCE(pm.nama, '')) NOT LIKE '%koperasi%'), 0) AS lunas_expenses
+					COALESCE(SUM(e.jumlah) FILTER (WHERE COALESCE(pm.billing_type, 'personal') != 'koperasi'), 0) AS personal_expenses,
+					COALESCE(SUM(e.jumlah) FILTER (WHERE t.uang_dinas IS NOT NULL AND COALESCE(pm.billing_type, 'personal') != 'koperasi'), 0) AS paid_personal_expenses,
+					COALESCE(SUM(e.jumlah) FILTER (WHERE t.status = 'lunas' AND COALESCE(pm.billing_type, 'personal') != 'koperasi'), 0) AS lunas_expenses
 				FROM expenses e
 				JOIN filtered_trips t ON e.trip_id = t.id
 				LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id
@@ -119,7 +135,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 				ts.total_trips, ts.paid_trips_count, ts.total_days, ts.total_uang_dinas, ts.lunas_uang_dinas,
 				es.total_expenses, es.personal_expenses, es.paid_personal_expenses, es.lunas_expenses
 			FROM trip_stats ts, exp_stats es
-		`, wsID, year).Scan(
+		`, wsID, startDate, endDate).Scan(
 			&tripCount, &paidTripsCount, &data.TotalDays, &data.TotalUangDinasRp, &lunasUangDinas,
 			&data.TotalExpensesRp, &personalExpense, &paidPersonalExpense, &lunasExpenses,
 		)
@@ -151,7 +167,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 				FROM expenses e
 				JOIN trips t ON e.trip_id = t.id
 				WHERE t.workspace_id = $1
-					AND ($2 = 0 OR EXTRACT(YEAR FROM t.tanggal_mulai) = $2)
+					AND ($2::date IS NULL OR (t.tanggal_mulai >= $2::date AND t.tanggal_mulai < $3::date))
 			)
 			SELECT 'cat' AS kind, c.id, c.nama, COALESCE(SUM(fe.jumlah), 0) AS total
 			FROM filtered_expenses fe
@@ -163,7 +179,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 			JOIN payment_methods p ON fe.payment_method_id = p.id
 			GROUP BY p.id, p.nama
 			ORDER BY kind ASC, total DESC
-		`, wsID, year)
+		`, wsID, startDate, endDate)
 		if err == nil {
 			defer bdRows.Close()
 			for bdRows.Next() {
@@ -198,10 +214,10 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 			SELECT COALESCE(NULLIF(TRIM(tujuan), ''), 'Lainnya') AS tujuan_clean, COUNT(*)::int AS trip_count
 			FROM trips
 			WHERE workspace_id = $1
-				AND ($2 = 0 OR EXTRACT(YEAR FROM tanggal_mulai) = $2)
+				AND ($2::date IS NULL OR (tanggal_mulai >= $2::date AND tanggal_mulai < $3::date))
 			GROUP BY tujuan_clean
 			ORDER BY trip_count DESC, tujuan_clean ASC
-		`, wsID, year)
+		`, wsID, startDate, endDate)
 		if err == nil {
 			defer destRows.Close()
 			for destRows.Next() {
@@ -217,6 +233,50 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 						TripCount:  cnt,
 						Percentage: pct,
 					})
+				}
+			}
+		}
+
+		// 4. Monthly cashflow trend (income vs personal expense per trip month)
+		mcRows, err := db.Query(`
+			WITH filtered_trips AS (
+				SELECT id, uang_dinas, TO_CHAR(date_trunc('month', tanggal_mulai), 'YYYY-MM') AS month_key
+				FROM trips
+				WHERE workspace_id = $1
+					AND ($2::date IS NULL OR (tanggal_mulai >= $2::date AND tanggal_mulai < $3::date))
+			),
+			trip_monthly AS (
+				SELECT
+					month_key,
+					COUNT(*)::int AS trip_count,
+					COALESCE(SUM(uang_dinas) FILTER (WHERE uang_dinas IS NOT NULL), 0) AS income
+				FROM filtered_trips
+				GROUP BY month_key
+			),
+			exp_monthly AS (
+				SELECT
+					ft.month_key,
+					COALESCE(SUM(e.jumlah) FILTER (WHERE COALESCE(pm.billing_type, 'personal') != 'koperasi'), 0) AS expense
+				FROM expenses e
+				JOIN filtered_trips ft ON e.trip_id = ft.id
+				LEFT JOIN payment_methods pm ON e.payment_method_id = pm.id
+				GROUP BY ft.month_key
+			)
+			SELECT
+				tm.month_key,
+				tm.income,
+				COALESCE(em.expense, 0) AS expense,
+				tm.trip_count
+			FROM trip_monthly tm
+			LEFT JOIN exp_monthly em ON em.month_key = tm.month_key
+			ORDER BY tm.month_key ASC
+		`, wsID, startDate, endDate)
+		if err == nil {
+			defer mcRows.Close()
+			for mcRows.Next() {
+				var mc MonthlyCashflowStat
+				if err := mcRows.Scan(&mc.Month, &mc.Income, &mc.Expense, &mc.TripCount); err == nil {
+					data.MonthlyCashflow = append(data.MonthlyCashflow, mc)
 				}
 			}
 		}

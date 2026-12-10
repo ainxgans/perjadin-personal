@@ -1,5 +1,5 @@
 import { Component, createSignal, createResource, createEffect, createMemo, onMount, onCleanup, For, Show } from 'solid-js';
-import { A } from '@solidjs/router';
+import { A, useSearchParams } from '@solidjs/router';
 import { getDashboard, getTrips, type Trip } from '../api';
 import StatusBadge from '../components/StatusBadge';
 import { SearchIcon, MapPinIcon, CalendarIcon, PlusIcon, PlaneIcon, LayoutGridIcon, ListIcon, ChevronLeftIcon, ChevronRightIcon, XIcon, DownloadIcon } from '../components/Icons';
@@ -27,11 +27,18 @@ const Dashboard: Component = () => {
     onCleanup(() => window.removeEventListener('perjadin:refresh', onRefresh));
   });
 
+  const [searchParams] = useSearchParams();
+  const initialQ = typeof searchParams.q === 'string' ? searchParams.q : '';
+  const initialYear = typeof searchParams.year === 'string' ? searchParams.year : '';
+  const rawStatus = typeof searchParams.status === 'string' ? searchParams.status : 'all';
+  const validStatuses = ['all', 'berlangsung', 'selesai', 'talangan', 'lunas'];
+  const initialStatus = validStatuses.includes(rawStatus) ? rawStatus : 'all';
+
   const PAGE_SIZE = 10;
   const savedView = typeof window !== 'undefined' ? localStorage.getItem('perjadin_view_mode') : null;
-  const [searchQuery, setSearchQuery] = createSignal('');
-  const [selectedYear, setSelectedYear] = createSignal<string>('');
-  const [statusFilter, setStatusFilter] = createSignal<string>('all');
+  const [searchQuery, setSearchQuery] = createSignal(initialQ);
+  const [selectedYear, setSelectedYear] = createSignal<string>(initialYear);
+  const [statusFilter, setStatusFilter] = createSignal<string>(initialStatus);
   const [prosesSubFilter, setProsesSubFilter] = createSignal<'all' | 'selesai' | 'diajukan'>('all');
   const [viewMode, setViewMode] = createSignal<'grid' | 'list'>(savedView === 'list' ? 'list' : 'grid');
   const [currentPage, setCurrentPage] = createSignal(1);

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -51,6 +52,7 @@ func ParseDocumentHandler(db *sql.DB, st storage.Storage) http.HandlerFunc {
 
 		// Case 1: JSON with text
 		if strings.HasPrefix(contentType, "application/json") {
+			r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 			var body struct {
 				Text string `json:"text"`
 			}
@@ -65,8 +67,9 @@ func ParseDocumentHandler(db *sql.DB, st storage.Storage) http.HandlerFunc {
 
 		// Case 2: Multipart form file upload (PDF)
 		if strings.HasPrefix(contentType, "multipart/form-data") {
+			r.Body = http.MaxBytesReader(w, r.Body, 20<<20)
 			if err := r.ParseMultipartForm(20 << 20); err != nil { // 20 MB max
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "gagal membaca file upload"})
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "gagal membaca file upload (maks 20 MB)"})
 				return
 			}
 			file, header, err := r.FormFile("file")
@@ -81,38 +84,49 @@ func ParseDocumentHandler(db *sql.DB, st storage.Storage) http.HandlerFunc {
 				return
 			}
 
+			headerBytes := make([]byte, 5)
+			n, err := io.ReadFull(file, headerBytes)
+			if err != nil || n < 5 || string(headerBytes) != "%PDF-" {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file bukan PDF yang valid"})
+				return
+			}
+
 			// Save to storage
-			storedPath, err := st.Save(r.Context(), "trips", header.Filename, file)
+			storedPath, err := st.Save(r.Context(), "trips", header.Filename, io.MultiReader(bytes.NewReader(headerBytes), file))
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("gagal menyimpan file: %v", err)})
 				return
 			}
 
-			// Open stored file to extract text
-			rc, err := st.Open(r.Context(), storedPath)
-			if err != nil {
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("gagal membuka file tersimpan: %v", err)})
-				return
+			var extractedText string
+			if localSt, ok := st.(interface{ LocalPath(string) (string, bool) }); ok {
+				if localPath, valid := localSt.LocalPath(storedPath); valid {
+					extractedText, err = parser.ExtractTextFromPDF(localPath)
+				} else {
+					err = fmt.Errorf("invalid stored path")
+				}
+			} else {
+				var rc io.ReadCloser
+				rc, err = st.Open(r.Context(), storedPath)
+				if err == nil {
+					defer rc.Close()
+					tmpFile, tmpErr := os.CreateTemp("", "doc_parse_*.pdf")
+					if tmpErr != nil {
+						err = tmpErr
+					} else {
+						defer os.Remove(tmpFile.Name())
+						if _, cpErr := io.Copy(tmpFile, rc); cpErr != nil {
+							_ = tmpFile.Close()
+							err = cpErr
+						} else {
+							_ = tmpFile.Close()
+							extractedText, err = parser.ExtractTextFromPDF(tmpFile.Name())
+						}
+					}
+				}
 			}
-			defer rc.Close()
-
-			// Create a temporary file for pdftotext
-			tmpFile, err := os.CreateTemp("", "doc_parse_*.pdf")
 			if err != nil {
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memproses file"})
-				return
-			}
-			defer os.Remove(tmpFile.Name())
-			defer tmpFile.Close()
-
-			if _, err := io.Copy(tmpFile, rc); err != nil {
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "gagal memproses file"})
-				return
-			}
-			_ = tmpFile.Close()
-
-			extractedText, err := parser.ExtractTextFromPDF(tmpFile.Name())
-			if err != nil {
+				_ = st.Delete(r.Context(), storedPath)
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": fmt.Sprintf("gagal mengekstrak teks PDF: %v", err)})
 				return
 			}
