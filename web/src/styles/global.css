@@ -1085,11 +1085,15 @@ p {
   min-width: 0;
 }
 
-.dashboard-year-select {
+.form-control.dashboard-year-select {
   width: auto;
-  min-width: 108px;
-  flex-shrink: 0;
-  padding-right: 2rem;
+  min-width: 104px;
+  max-width: 132px;
+  min-height: 40px;
+  padding: 0.5rem 0.625rem;
+  font-size: var(--text-sm);
+  background: var(--bg-surface);
+  flex: 0 0 auto;
 }
 
 @media (max-width: 767px) {
@@ -1100,9 +1104,16 @@ p {
   }
 
   .search-input-wrap {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     width: auto;
     max-width: 100%;
+  }
+
+  .form-control.dashboard-year-select {
+    min-width: 96px;
+    max-width: 112px;
+    padding: 0.5rem 0.5rem;
   }
 }
 
