@@ -194,7 +194,7 @@ const Analytics: Component = () => {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
               <div>
                 <span style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">
-                  Total masuk rekening
+                  Total uang cair
                 </span>
                 <span class="amount text-emerald" style="font-size: 1.125rem; font-weight: 800; display: block;">
                   {formatRp(data()!.total_uang_dinas_rp)}
@@ -202,14 +202,14 @@ const Analytics: Component = () => {
               </div>
               <div>
                 <span style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-bottom: 0.25rem;">
-                  Total pengeluaran pribadi
+                  Total keluar pribadi
                 </span>
                 <span class="amount text-rose" style="font-size: 1.125rem; font-weight: 800; display: block;">
                   {formatRp(data()!.personal_expenses_rp ?? data()!.total_expenses_rp)}
                 </span>
                 <Show when={data()!.personal_expenses_rp != null && data()!.total_expenses_rp > data()!.personal_expenses_rp!}>
                   <span style="font-size: 0.8125rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
-                    Total termasuk koperasi: {formatRp(data()!.total_expenses_rp)}
+                    Termasuk koperasi: {formatRp(data()!.total_expenses_rp)}
                   </span>
                 </Show>
               </div>
@@ -227,7 +227,7 @@ const Analytics: Component = () => {
           </div>
 
           <div class="analytics-metric-cell">
-            <span class="analytics-metric-label">Rata-rata per dinas</span>
+            <span class="analytics-metric-label">Rata-rata keluar / dinas</span>
             <div class="amount analytics-metric-val">
               {formatRp(data()!.average_expense_trip)}
             </div>
@@ -241,14 +241,14 @@ const Analytics: Component = () => {
           </div>
 
           <div class="analytics-metric-cell">
-            <span class="analytics-metric-label">Belanja harian</span>
+            <span class="analytics-metric-label">Belanja pribadi harian</span>
             <div class="amount text-amber analytics-metric-val">
               {formatRp(data()!.daily_burn_rate)} <span class="analytics-metric-unit">/hari</span>
             </div>
           </div>
 
           <div class="analytics-metric-cell">
-            <span class="analytics-metric-label">Porsi talangan pribadi</span>
+            <span class="analytics-metric-label">Ditanggung pribadi</span>
             <div class="amount analytics-metric-val">
               {data()!.personal_share_pct}%
             </div>
@@ -256,14 +256,17 @@ const Analytics: Component = () => {
           </div>
 
           <div class="analytics-metric-cell">
-            <span class="analytics-metric-label">Total uang bersih</span>
+            <span class="analytics-metric-label">Total sisa bersih</span>
             <div
               class={'amount analytics-metric-val ' + ((data()!.total_uang_bersih_rp ?? 0) >= 0 ? 'text-emerald' : 'text-rose')}
             >
               {formatRp(data()!.total_uang_bersih_rp ?? 0)}
             </div>
             <div class="analytics-metric-sub">
-              {data()!.paid_trips_count ?? 0} dinas sudah cair
+              {data()!.paid_trips_count ?? 0} dinas cair
+              <Show when={(data()!.paid_trips_count ?? 0) > 0 && data()!.average_uang_bersih_trip != null}>
+                {' · '}rata-rata {formatRp(data()!.average_uang_bersih_trip!)}
+              </Show>
             </div>
           </div>
         </div>

@@ -250,6 +250,8 @@ const SBMRateManager: Component<{
   const [formProvinsi, setFormProvinsi] = createSignal('');
   const [formKota, setFormKota] = createSignal<string[]>([]);
   const [formUangHarian, setFormUangHarian] = createSignal('');
+  const [formUangFullboard, setFormUangFullboard] = createSignal('130000');
+  const [formUangDalamKota, setFormUangDalamKota] = createSignal('150000');
   const [formUangTransport, setFormUangTransport] = createSignal('');
   const [error, setError] = createSignal('');
   const [submitting, setSubmitting] = createSignal(false);
@@ -302,6 +304,8 @@ const SBMRateManager: Component<{
     setFormProvinsi('');
     setFormKota([]);
     setFormUangHarian('');
+    setFormUangFullboard('130000');
+    setFormUangDalamKota('150000');
     setFormUangTransport('');
     setError('');
     setIsAdding(true);
@@ -314,6 +318,8 @@ const SBMRateManager: Component<{
     setFormProvinsi(rate.provinsi);
     setFormKota(rate.kota && rate.kota.length > 0 ? [...rate.kota] : (rate.ibukota ? [rate.ibukota] : []));
     setFormUangHarian(String(rate.uang_harian));
+    setFormUangFullboard(String(rate.uang_harian_fullboard ?? 130000));
+    setFormUangDalamKota(String(rate.uang_harian_dalam_kota ?? 150000));
     setFormUangTransport(rate.uang_transport ? String(rate.uang_transport) : '');
     setError('');
     setIsProvOpen(false);
@@ -323,6 +329,8 @@ const SBMRateManager: Component<{
     setFormProvinsi(rate.provinsi);
     setFormKota(rate.kota && rate.kota.length > 0 ? [...rate.kota] : (rate.ibukota ? [rate.ibukota] : []));
     setFormUangHarian(String(rate.uang_harian));
+    setFormUangFullboard(String(rate.uang_harian_fullboard ?? 130000));
+    setFormUangDalamKota(String(rate.uang_harian_dalam_kota ?? 150000));
     setFormUangTransport(rate.uang_transport ? String(rate.uang_transport) : '');
     setIsProvOpen(false);
   };
@@ -332,6 +340,8 @@ const SBMRateManager: Component<{
     setError('');
     const prov = formProvinsi().trim();
     const uang = parseInt(formUangHarian());
+    const uangFullboard = parseInt(formUangFullboard()) || 0;
+    const uangDalamKota = parseInt(formUangDalamKota()) || 0;
     const uangTransport = parseInt(formUangTransport()) || 0;
     if (!prov || isNaN(uang) || uang <= 0) {
       setError('Provinsi dan uang harian (> 0) wajib diisi');
@@ -348,6 +358,8 @@ const SBMRateManager: Component<{
           ibukota: parsedKota[0] || '',
           kota: parsedKota,
           uang_harian: uang,
+          uang_harian_fullboard: uangFullboard,
+          uang_harian_dalam_kota: uangDalamKota,
           uang_transport: uangTransport,
         });
         setEditingItem(null);
@@ -361,6 +373,8 @@ const SBMRateManager: Component<{
             ibukota: parsedKota[0] || '',
             kota: parsedKota,
             uang_harian: uang,
+            uang_harian_fullboard: uangFullboard,
+            uang_harian_dalam_kota: uangDalamKota,
             uang_transport: uangTransport,
           });
         } else {
@@ -369,6 +383,8 @@ const SBMRateManager: Component<{
             ibukota: parsedKota[0] || '',
             kota: parsedKota,
             uang_harian: uang,
+            uang_harian_fullboard: uangFullboard,
+            uang_harian_dalam_kota: uangDalamKota,
             uang_transport: uangTransport,
           });
         }
@@ -453,6 +469,12 @@ const SBMRateManager: Component<{
                           <span style="font-size: 0.8125rem; color: var(--text-muted); font-weight: 500;">
                             / hari
                           </span>
+                        </div>
+                        <div class="amount" style="font-size: 0.8125rem; font-weight: 600; color: var(--violet);">
+                          Fullboard {formatRp(rate.uang_harian_fullboard ?? 130000)}/hr
+                        </div>
+                        <div class="amount" style="font-size: 0.8125rem; font-weight: 600; color: var(--text-secondary);">
+                          Dalam kota {formatRp(rate.uang_harian_dalam_kota ?? 150000)}/hr
                         </div>
                         <div class="amount" style="font-size: 0.8125rem; font-weight: 600; color: var(--sky);">
                           {rate.uang_transport > 0 ? `${formatRp(rate.uang_transport)} PP / dinas` : 'Transport PP belum diatur'}
@@ -637,6 +659,33 @@ const SBMRateManager: Component<{
                     min="1"
                     required
                   />
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="uangFullboard">Fullboard / Rapat (Rp / hari)</label>
+                    <input
+                      id="uangFullboard"
+                      type="number"
+                      class="form-control amount"
+                      value={formUangFullboard()}
+                      onInput={(e) => setFormUangFullboard(e.currentTarget.value)}
+                      placeholder="130000"
+                      min="0"
+                    />
+                  </div>
+                  <div class="form-group">
+                    <label for="uangDalamKota">Dalam Kota (Rp / hari)</label>
+                    <input
+                      id="uangDalamKota"
+                      type="number"
+                      class="form-control amount"
+                      value={formUangDalamKota()}
+                      onInput={(e) => setFormUangDalamKota(e.currentTarget.value)}
+                      placeholder="150000"
+                      min="0"
+                    />
+                  </div>
                 </div>
 
                 <div class="form-group">

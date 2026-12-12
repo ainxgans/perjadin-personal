@@ -6,6 +6,24 @@ export interface User {
   role: string;
 }
 
+export type JenisDinas = 'biasa' | 'fullboard' | 'dalam_kota';
+export type ComponentType = 'uang_harian' | 'uang_rapat' | 'taksi_riil' | 'hotel' | 'transport_berangkat' | 'transport_pulang' | 'lainnya';
+export type PayoutTarget = 'rekening_saya' | 'koperasi';
+export type ComponentSource = 'auto_history' | 'auto_sbm' | 'monita' | 'manual';
+
+export interface TripComponent {
+  id?: string;
+  trip_id?: string;
+  component_type: ComponentType;
+  label: string;
+  qty: number;
+  unit_amount: number;
+  total_amount: number;
+  payout_target: PayoutTarget;
+  source: ComponentSource;
+  sort_order?: number;
+}
+
 export interface Trip {
   id: string;
   nama: string;
@@ -14,8 +32,14 @@ export interface Trip {
   tanggal_mulai: string;
   tanggal_selesai: string;
   status: string;
+  jenis_dinas?: JenisDinas;
+  nomor_st?: string;
+  nomor_spd?: string;
+  nomor_spb?: string;
+  kode_akun?: string;
   uang_dinas: number | null;
   nominal_monita: number | null;
+  total_spb?: number;
   estimasi_transport?: number | null;
   dokumen_url?: string | null;
   dokumen_nama?: string | null;
@@ -32,6 +56,7 @@ export interface Trip {
   is_owner?: boolean;
   owner_name?: string;
   collaborators_count?: number;
+  components?: TripComponent[];
   created_at: string;
   updated_at: string;
 }
@@ -60,6 +85,8 @@ export interface SBMRate {
   ibukota: string;
   kota?: string[];
   uang_harian: number;
+  uang_harian_fullboard: number;
+  uang_harian_dalam_kota: number;
   uang_transport: number;
   created_at: string;
   updated_at: string;
@@ -116,6 +143,7 @@ export interface PaymentMethod {
 
 export interface Dashboard {
   belum_lunas: number;
+  pemasukan_bulan_ini?: number;
   pemasukan_bulan_lalu: number;
   estimasi_belum_cair: number;
 }
@@ -191,6 +219,7 @@ const dataCache = new Map<string, { data: any; expiresAt: number }>();
 const DATA_CACHE_TTL_MS = 30 * 1000;
 
 function shouldCacheGetPath(path: string): boolean {
+  if (path.startsWith('/api/trips/estimate')) return false;
   return (
     path === '/api/dashboard' ||
     path === '/api/trips' ||
@@ -314,9 +343,35 @@ export interface ParseDocumentResult {
   lokasi_raw: string;
   tanggal_mulai: string;
   tanggal_selesai: string;
+  jenis_dinas?: JenisDinas;
   catatan: string;
   dokumen_url?: string;
   dokumen_nama?: string;
+}
+
+export interface TripEstimate {
+  components: TripComponent[];
+  estimasi_masuk_rekening: number;
+  total_spb: number;
+  source_summary: string;
+  history_count: number;
+  matched_sbm?: SBMRate;
+}
+
+export interface MonitaParseResult {
+  nama: string;
+  tujuan: string;
+  lokasi_acara: string;
+  tanggal_mulai: string;
+  tanggal_selesai: string;
+  jenis_dinas: JenisDinas;
+  nomor_st: string;
+  nomor_spd: string;
+  nomor_spb: string;
+  kode_akun: string;
+  components: TripComponent[];
+  total_spb: number;
+  estimasi_masuk_rekening: number;
 }
 
 // Auth
@@ -336,6 +391,28 @@ export const getTrip = (id: string) => apiFetch<Trip>(`/api/trips/${id}`);
 export const createTrip = (data: Partial<Trip>) => apiFetch<Trip>('/api/trips', { method: 'POST', body: JSON.stringify(data) });
 export const updateTrip = (id: string, data: Partial<Trip>) => apiFetch<Trip>(`/api/trips/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 export const deleteTrip = (id: string) => apiFetch<void>(`/api/trips/${id}`, { method: 'DELETE' });
+export const estimateTripBudget = (tujuan: string, days: number, jenisDinas: JenisDinas) => {
+  const params = new URLSearchParams({ tujuan, days: String(days), jenis_dinas: jenisDinas });
+  return apiFetch<TripEstimate>(`/api/trips/estimate?${params.toString()}`);
+};
+export const parseMonitaText = (text: string) =>
+  apiFetch<MonitaParseResult>('/api/trips/parse-monita', { method: 'POST', body: JSON.stringify({ text }) });
+export const getTripComponents = (id: string) => apiFetch<TripComponent[]>(`/api/trips/${id}/components`);
+export const updateTripComponents = (
+  id: string,
+  payload: {
+    components: TripComponent[];
+    jenis_dinas?: JenisDinas;
+    nomor_st?: string;
+    nomor_spd?: string;
+    nomor_spb?: string;
+    kode_akun?: string;
+  }
+) =>
+  apiFetch<{ components: TripComponent[]; estimasi_masuk_rekening: number; total_spb: number }>(
+    `/api/trips/${id}/components`,
+    { method: 'PUT', body: JSON.stringify(payload) }
+  );
 export const parseDocument = async (file: File): Promise<ParseDocumentResult> => {
   const formData = new FormData();
   formData.append('file', file);

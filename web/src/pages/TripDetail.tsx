@@ -3,15 +3,20 @@ import { useParams, useNavigate, A } from '@solidjs/router';
 import {
   getTrip,
   getExpenses,
+  getTripComponents,
   updateTrip,
+  updateTripComponents,
   deleteTrip,
   deleteExpense,
   type Expense,
+  type TripComponent,
+  type MonitaParseResult,
 } from '../api';
 import StatusBadge from '../components/StatusBadge';
 import ExpenseForm from '../components/ExpenseForm';
 import ConfirmModal from '../components/ConfirmModal';
 import CurrencyInput from '../components/CurrencyInput';
+import MonitaPasteModal from '../components/MonitaPasteModal';
 import { toast } from '../store/toast';
 import {
   ArrowLeftIcon,
@@ -21,7 +26,6 @@ import {
   ReceiptIcon,
   CalendarIcon,
   MapPinIcon,
-  UsersIcon,
   CheckIcon,
   CopyIcon,
   ExternalLinkIcon,
@@ -29,9 +33,10 @@ import {
   XIcon,
   MoreHorizontalIcon,
   PrinterIcon,
+  ChevronDownIcon,
 } from '../components/Icons';
 import { formatDateIndo, formatTripDateIndo, getTodayWIB } from '../utils/date';
-import { formatRp } from '../store/privacy';
+import { formatRp, formatSignedRp } from '../store/privacy';
 
 const getPaymentTextClass = (exp: Expense) => {
   const bt = exp.payment_method_billing_type;
@@ -53,6 +58,7 @@ const TripDetail: Component = () => {
   const navigate = useNavigate();
   const [trip, { refetch: refetchTrip, mutate: mutateTrip }] = createResource(() => params.id, getTrip);
   const [expenses, { refetch: refetchExpenses, mutate: mutateExpenses }] = createResource(() => params.id, getExpenses);
+  const [components, { refetch: refetchComponents, mutate: mutateComponents }] = createResource(() => params.id, getTripComponents);
 
   let overflowRef: HTMLDivElement | undefined;
 
@@ -60,6 +66,7 @@ const TripDetail: Component = () => {
     const onRefresh = () => {
       refetchTrip();
       refetchExpenses();
+      refetchComponents();
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -86,6 +93,14 @@ const TripDetail: Component = () => {
   const [editingExpense, setEditingExpense] = createSignal<Expense | null>(null);
   const [prefillExpense, setPrefillExpense] = createSignal<Partial<Expense> | null>(null);
   const [showOverflow, setShowOverflow] = createSignal(false);
+  const [showComponentsAcc, setShowComponentsAcc] = createSignal(false);
+  const [showAdminAcc, setShowAdminAcc] = createSignal(false);
+  const [showMonitaModal, setShowMonitaModal] = createSignal(false);
+  const [savingComponents, setSavingComponents] = createSignal(false);
+  const [addingComp, setAddingComp] = createSignal(false);
+  const [newCompLabel, setNewCompLabel] = createSignal('');
+  const [newCompAmount, setNewCompAmount] = createSignal('');
+  const [newCompTarget, setNewCompTarget] = createSignal<'rekening_saya' | 'koperasi'>('rekening_saya');
   const [copiedLink, setCopiedLink] = createSignal(false);
   const [copiedDest, setCopiedDest] = createSignal(false);
   const [updatingStatus, setUpdatingStatus] = createSignal(false);
@@ -101,6 +116,78 @@ const TripDetail: Component = () => {
     message: string;
   } | null>(null);
   const [deleting, setDeleting] = createSignal(false);
+
+  const saveComponentsList = async (nextList: TripComponent[], metadata?: { jenis_dinas?: any; nomor_st?: string; nomor_spd?: string; nomor_spb?: string; kode_akun?: string }) => {
+    const t = trip();
+    if (!t || savingComponents()) return;
+    setSavingComponents(true);
+    try {
+      const res = await updateTripComponents(t.id, {
+        components: nextList,
+        ...metadata,
+      });
+      mutateComponents(res.components);
+      await refetchTrip();
+      toast.success('Rincian komponen diperbarui');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal memperbarui komponen');
+    } finally {
+      setSavingComponents(false);
+    }
+  };
+
+  const handleToggleComponentTarget = (idx: number) => {
+    const list = components() || [];
+    const next = list.map((c, i) =>
+      i === idx
+        ? { ...c, payout_target: (c.payout_target === 'koperasi' ? 'rekening_saya' : 'koperasi') as 'rekening_saya' | 'koperasi' }
+        : c
+    );
+    void saveComponentsList(next);
+  };
+
+  const handleDeleteComponent = (idx: number) => {
+    const list = components() || [];
+    const next = list.filter((_, i) => i !== idx);
+    void saveComponentsList(next);
+  };
+
+  const handleAddInlineComponent = async (e: Event) => {
+    e.preventDefault();
+    const label = newCompLabel().trim();
+    const amt = parseInt(newCompAmount() || '0', 10) || 0;
+    if (!label || amt <= 0) return;
+    const list = components() || [];
+    const next: TripComponent[] = [
+      ...list,
+      {
+        component_type: 'lainnya',
+        label,
+        qty: 1,
+        unit_amount: amt,
+        total_amount: amt,
+        payout_target: newCompTarget(),
+        source: 'manual',
+      },
+    ];
+    await saveComponentsList(next);
+    setNewCompLabel('');
+    setNewCompAmount('');
+    setNewCompTarget('rekening_saya');
+    setAddingComp(false);
+  };
+
+  const handleApplyMonita = async (res: MonitaParseResult) => {
+    setShowMonitaModal(false);
+    await saveComponentsList(res.components, {
+      jenis_dinas: res.jenis_dinas,
+      nomor_st: res.nomor_st || undefined,
+      nomor_spd: res.nomor_spd || undefined,
+      nomor_spb: res.nomor_spb || undefined,
+      kode_akun: res.kode_akun || undefined,
+    });
+    setShowComponentsAcc(true);
+  };
 
   const openPayoutModal = () => {
     const t = trip();
@@ -380,7 +467,7 @@ const TripDetail: Component = () => {
               <div class="detail-hero-stats">
                 <div>
                   <div class="detail-hero-stat-label">
-                    {t().uang_dinas != null ? 'Masuk Rekening' : 'Estimasi Monita'}
+                    {t().uang_dinas != null ? 'Uang Cair' : 'Est. Masuk Rekening'}
                   </div>
                   <div class="detail-hero-stat-val amount">
                     {t().uang_dinas != null
@@ -391,17 +478,34 @@ const TripDetail: Component = () => {
                   </div>
                 </div>
                 <div>
-                  <div class="detail-hero-stat-label">Pengeluaran Pribadi</div>
+                  <div class="detail-hero-stat-label">Keluar Pribadi</div>
                   <div class="detail-hero-stat-val amount">{formatRp(t().pengeluaran_pribadi ?? t().total_pengeluaran)}</div>
                 </div>
                 <div>
-                  <div class="detail-hero-stat-label">Uang Bersih</div>
+                  <div class="detail-hero-stat-label">
+                    {t().uang_dinas != null ? 'Sisa Bersih' : 'Est. Sisa Bersih'}
+                  </div>
                   <Show
                     when={t().uang_dinas != null}
                     fallback={
-                      <div class="detail-hero-stat-val" style="color: var(--text-muted); font-weight: 600;">
-                        Belum cair
-                      </div>
+                      <Show
+                        when={t().nominal_monita != null}
+                        fallback={
+                          <div class="detail-hero-stat-val" style="color: var(--text-muted); font-weight: 600;">
+                            Belum cair
+                          </div>
+                        }
+                      >
+                        {(() => {
+                          const estBersih = () =>
+                            t().nominal_monita! - (t().pengeluaran_pribadi ?? t().total_pengeluaran);
+                          return (
+                            <div class={`detail-hero-stat-val amount ${estBersih() >= 0 ? 'text-sky' : 'text-rose'}`}>
+                              {formatSignedRp(estBersih())}
+                            </div>
+                          );
+                        })()}
+                      </Show>
                     }
                   >
                     {(() => {
@@ -409,7 +513,7 @@ const TripDetail: Component = () => {
                         t().uang_bersih ?? t().uang_dinas! - (t().pengeluaran_pribadi ?? t().total_pengeluaran);
                       return (
                         <div class={`detail-hero-stat-val amount ${bersih() >= 0 ? 'text-emerald' : 'text-rose'}`}>
-                          {formatRp(bersih())}
+                          {formatSignedRp(bersih())}
                         </div>
                       );
                     })()}
@@ -417,124 +521,311 @@ const TripDetail: Component = () => {
                 </div>
               </div>
 
-              <Show when={(t().talangan_koperasi ?? 0) > 0 || (t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas) || (t().estimasi_transport != null && t().estimasi_transport! > 0) || t().lokasi_acara}>
-                <div class="detail-meta-list">
-                  <Show when={(t().talangan_koperasi ?? 0) > 0}>
-                    <div class="detail-meta-row">
-                      <span class="detail-meta-key">Dibayar Koperasi (dipotong sebelum masuk rekening)</span>
-                      <strong class="amount">{formatRp(t().talangan_koperasi!)}</strong>
-                    </div>
-                  </Show>
-
-                  <Show when={t().nominal_monita && t().uang_dinas != null && t().nominal_monita !== t().uang_dinas}>
-                    <div class="detail-meta-row">
-                      <span class="detail-meta-key">Estimasi Monita: <strong class="amount">{formatRp(t().nominal_monita!)}</strong></span>
-                      <span>Potongan awal: <strong class="amount text-rose">{formatRp(t().nominal_monita! - t().uang_dinas!)}</strong></span>
-                    </div>
-                  </Show>
-
-                  <Show when={t().estimasi_transport != null && t().estimasi_transport! > 0}>
-                    <div class="detail-meta-row">
-                      <span class="detail-meta-key">Estimasi Transport: <strong class="amount text-sky">{formatRp(t().estimasi_transport!)}</strong></span>
-                      <Show when={t().nominal_monita != null && t().nominal_monita! >= t().estimasi_transport!}>
-                        <span>Porsi Uang Harian: <strong class="amount text-emerald">{formatRp(t().nominal_monita! - t().estimasi_transport!)}</strong></span>
-                      </Show>
-                    </div>
-                  </Show>
-
-                  <Show when={t().lokasi_acara}>
-                    <div class="detail-meta-location">
-                      <MapPinIcon size={14} style="color: var(--accent); flex-shrink: 0; margin-top: 2px;" />
-                      <span>{t().lokasi_acara}</span>
-                    </div>
-                  </Show>
+              <Show when={t().uang_dinas != null && t().nominal_monita != null && t().nominal_monita !== t().uang_dinas}>
+                <div style="font-size: var(--text-sm); color: var(--text-muted); margin-top: 0.5rem;">
+                  Selisih cair vs estimasi:{' '}
+                  <strong class={`amount ${t().uang_dinas! - t().nominal_monita! >= 0 ? 'text-emerald' : 'text-rose'}`}>
+                    {formatSignedRp(t().uang_dinas! - t().nominal_monita!)}
+                  </strong>
                 </div>
               </Show>
 
-              <Show when={t().lokasi_acara || t().tujuan || t().dokumen_url || t().link_monita}>
-                <div class="detail-utility-links">
-                  <Show when={t().lokasi_acara || t().tujuan}>
-                    {(() => {
-                      const addr = () => t().lokasi_acara?.trim() || t().tujuan;
-                      return (
-                        <>
+              {/* Accordion 1: Rincian Hak & Perhitungan SPB */}
+              <div class="detail-accordion">
+                <button
+                  type="button"
+                  class="detail-accordion-trigger"
+                  aria-expanded={showComponentsAcc()}
+                  onClick={() => setShowComponentsAcc((v) => !v)}
+                >
+                  <div style="min-width: 0;">
+                    <div class="detail-accordion-title">Rincian Hak &amp; Perhitungan SPB</div>
+                    <div class="detail-accordion-sub amount">
+                      {t().nominal_monita != null ? `Est. Masuk ${formatRp(t().nominal_monita!)}` : 'Belum ada estimasi'}
+                      {(t().total_spb ?? 0) > 0 && (t().total_spb ?? 0) !== (t().nominal_monita ?? 0)
+                        ? ` · Total SPB ${formatRp(t().total_spb!)}`
+                        : ''}
+                      {(t().talangan_koperasi ?? 0) > 0
+                        ? ` · Koperasi ${formatRp(t().talangan_koperasi!)}`
+                        : ''}
+                    </div>
+                  </div>
+                  <ChevronDownIcon
+                    size={16}
+                    style={showComponentsAcc() ? 'transform: rotate(180deg); transition: transform 150ms ease; flex-shrink: 0;' : 'transition: transform 150ms ease; flex-shrink: 0;'}
+                  />
+                </button>
+
+                <Show when={showComponentsAcc()}>
+                  <div class="detail-accordion-body">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap;">
+                      <span style="font-size: 0.75rem; color: var(--text-muted);">
+                        Ketuk label Rekening / Koperasi untuk memindahkan tanggungan
+                      </span>
+                      <Show when={t().is_owner}>
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline"
+                          onClick={() => setShowMonitaModal(true)}
+                        >
+                          <CopyIcon size={13} /> Tempel dari Monita
+                        </button>
+                      </Show>
+                    </div>
+
+                    <Show
+                      when={(components() || []).length > 0}
+                      fallback={
+                        <p style="font-size: var(--text-sm); color: var(--text-muted); margin-bottom: 0.75rem;">
+                          Belum ada rincian komponen. Tempel dari Monita atau tambah manual.
+                        </p>
+                      }
+                    >
+                      <div class="component-list">
+                        <For each={components() || []}>
+                          {(comp, idx) => (
+                            <div class="component-row">
+                              <div style="min-width: 0; flex: 1;">
+                                <div style="font-size: var(--text-sm); font-weight: 600; color: var(--text-primary);">
+                                  {comp.label}
+                                </div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted);">
+                                  {comp.qty > 1 ? `${comp.qty} × ${formatRp(comp.unit_amount)} · ` : ''}
+                                  {comp.source === 'monita' ? 'Monita' : comp.source === 'auto_history' ? 'Histori' : comp.source === 'auto_sbm' ? 'SBM' : 'Manual'}
+                                </div>
+                              </div>
+                              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <button
+                                  type="button"
+                                  class={`payout-pill ${comp.payout_target === 'koperasi' ? 'koperasi' : 'rekening'}`}
+                                  disabled={!t().is_owner || savingComponents()}
+                                  onClick={() => handleToggleComponentTarget(idx())}
+                                  title="Ketuk untuk ubah ke Koperasi / Masuk Rekening"
+                                >
+                                  {comp.payout_target === 'koperasi' ? 'Koperasi' : 'Masuk Rekening'}
+                                </button>
+                                <span class="amount" style="font-size: var(--text-sm); font-weight: 700;">
+                                  {formatRp(comp.total_amount)}
+                                </span>
+                                <Show when={t().is_owner}>
+                                  <button
+                                    type="button"
+                                    class="btn-icon-subtle"
+                                    style="color: var(--rose);"
+                                    disabled={savingComponents()}
+                                    onClick={() => handleDeleteComponent(idx())}
+                                    aria-label="Hapus komponen"
+                                  >
+                                    <TrashIcon size={13} />
+                                  </button>
+                                </Show>
+                              </div>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+
+                    <Show when={t().is_owner}>
+                      <Show
+                        when={addingComp()}
+                        fallback={
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-outline"
+                            style="margin-top: 0.5rem;"
+                            onClick={() => setAddingComp(true)}
+                          >
+                            <PlusIcon size={13} /> Tambah Komponen
+                          </button>
+                        }
+                      >
+                        <form onSubmit={handleAddInlineComponent} style="margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.625rem; border-top: 1px solid var(--border-subtle);">
+                          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <input
+                              class="form-control"
+                              style="flex: 1; min-width: 150px; min-height: 36px; font-size: var(--text-sm);"
+                              placeholder="Nama komponen (misal: Hotel)"
+                              value={newCompLabel()}
+                              onInput={(e) => setNewCompLabel(e.currentTarget.value)}
+                              required
+                            />
+                            <CurrencyInput
+                              compact
+                              value={newCompAmount()}
+                              onInput={setNewCompAmount}
+                              placeholder="Nominal"
+                            />
+                            <select
+                              class="form-control"
+                              style="width: auto; min-height: 36px; font-size: var(--text-sm);"
+                              value={newCompTarget()}
+                              onChange={(e) => setNewCompTarget(e.currentTarget.value as 'rekening_saya' | 'koperasi')}
+                            >
+                              <option value="rekening_saya">Masuk Rekening</option>
+                              <option value="koperasi">Koperasi</option>
+                            </select>
+                          </div>
+                          <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+                            <button type="button" class="btn btn-sm btn-outline" onClick={() => setAddingComp(false)}>
+                              Batal
+                            </button>
+                            <button type="submit" class="btn btn-sm btn-primary" disabled={savingComponents()}>
+                              Simpan
+                            </button>
+                          </div>
+                        </form>
+                      </Show>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+
+              {/* Accordion 2: Info Administrasi & Dokumen */}
+              <div class="detail-accordion">
+                <button
+                  type="button"
+                  class="detail-accordion-trigger"
+                  aria-expanded={showAdminAcc()}
+                  onClick={() => setShowAdminAcc((v) => !v)}
+                >
+                  <div style="min-width: 0;">
+                    <div class="detail-accordion-title">Info Administrasi &amp; Dokumen</div>
+                    <div class="detail-accordion-sub">
+                      {t().jenis_dinas === 'fullboard' ? 'Fullboard / Rapat' : t().jenis_dinas === 'dalam_kota' ? 'Dalam Kota' : 'Dinas Biasa'}
+                      {t().nomor_st ? ` · ST ${t().nomor_st}` : ''}
+                      {t().nomor_spb ? ` · ${t().nomor_spb}` : ''}
+                      {t().dokumen_url ? ' · PDF' : ''}
+                    </div>
+                  </div>
+                  <ChevronDownIcon
+                    size={16}
+                    style={showAdminAcc() ? 'transform: rotate(180deg); transition: transform 150ms ease; flex-shrink: 0;' : 'transition: transform 150ms ease; flex-shrink: 0;'}
+                  />
+                </button>
+
+                <Show when={showAdminAcc()}>
+                  <div class="detail-accordion-body">
+                    <div class="detail-meta-list" style="margin-top: 0; padding-top: 0; border-top: none;">
+                      <Show when={t().nomor_st}>
+                        <div class="detail-meta-row">
+                          <span class="detail-meta-key">Nomor ST</span>
+                          <strong>{t().nomor_st}</strong>
+                        </div>
+                      </Show>
+                      <Show when={t().nomor_spd}>
+                        <div class="detail-meta-row">
+                          <span class="detail-meta-key">Nomor SPD</span>
+                          <strong>{t().nomor_spd}</strong>
+                        </div>
+                      </Show>
+                      <Show when={t().nomor_spb}>
+                        <div class="detail-meta-row">
+                          <span class="detail-meta-key">Nomor SPB / SPP-SPM</span>
+                          <strong>{t().nomor_spb}</strong>
+                        </div>
+                      </Show>
+                      <Show when={t().kode_akun}>
+                        <div class="detail-meta-row">
+                          <span class="detail-meta-key">Kode Akun</span>
+                          <strong>{t().kode_akun}</strong>
+                        </div>
+                      </Show>
+                      <Show when={t().lokasi_acara}>
+                        <div class="detail-meta-location">
+                          <MapPinIcon size={14} style="color: var(--accent); flex-shrink: 0; margin-top: 2px;" />
+                          <span>{t().lokasi_acara}</span>
+                        </div>
+                      </Show>
+                    </div>
+
+                    <Show when={t().lokasi_acara || t().tujuan || t().dokumen_url || t().link_monita}>
+                      <div class="detail-utility-links">
+                        <Show when={t().lokasi_acara || t().tujuan}>
+                          {(() => {
+                            const addr = () => t().lokasi_acara?.trim() || t().tujuan;
+                            return (
+                              <>
+                                <a
+                                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr())}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  class="btn btn-sm btn-outline detail-utility-btn"
+                                >
+                                  <MapPinIcon size={14} />
+                                  <span>Buka di Maps</span>
+                                </a>
+                                <button
+                                  type="button"
+                                  class="btn btn-sm btn-secondary detail-utility-btn"
+                                  onClick={() => handleCopyDestination(addr())}
+                                  title="Salin alamat lokasi"
+                                >
+                                  <Show when={copiedDest()} fallback={<><CopyIcon size={14} /><span>Salin Alamat</span></>}>
+                                    <CheckIcon size={14} style="color: var(--emerald);" />
+                                    <span class="text-emerald">Tersalin!</span>
+                                  </Show>
+                                </button>
+                              </>
+                            );
+                          })()}
+                        </Show>
+
+                        <Show when={t().dokumen_url}>
                           <a
-                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr())}`}
+                            href={`/api/trips/${t().id}/dokumen`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="btn btn-sm btn-outline detail-utility-btn detail-utility-doc"
+                          >
+                            <FileTextIcon size={14} />
+                            <span class="detail-utility-truncate">
+                              {t().dokumen_nama || 'Dokumen Surat Tugas (PDF)'}
+                            </span>
+                          </a>
+                        </Show>
+
+                        <Show when={t().link_monita}>
+                          <a
+                            href={normalizeUrl(t().link_monita)}
                             target="_blank"
                             rel="noopener noreferrer"
                             class="btn btn-sm btn-outline detail-utility-btn"
                           >
-                            <MapPinIcon size={14} />
-                            <span>Buka di Maps</span>
+                            <ExternalLinkIcon size={14} />
+                            <span>Transaksi Monita</span>
                           </a>
                           <button
                             type="button"
                             class="btn btn-sm btn-secondary detail-utility-btn"
-                            onClick={() => handleCopyDestination(addr())}
-                            title="Salin alamat lokasi"
+                            onClick={() => handleCopyLink(t().link_monita)}
+                            title="Salin tautan Monita"
                           >
-                            <Show when={copiedDest()} fallback={<><CopyIcon size={14} /><span>Salin Alamat</span></>}>
+                            <Show when={copiedLink()} fallback={<><CopyIcon size={14} /><span>Salin Link</span></>}>
                               <CheckIcon size={14} style="color: var(--emerald);" />
                               <span class="text-emerald">Tersalin!</span>
                             </Show>
                           </button>
-                        </>
-                      );
-                    })()}
-                  </Show>
+                        </Show>
+                      </div>
+                    </Show>
 
-                  <Show when={t().dokumen_url}>
-                    <a
-                      href={`/api/trips/${t().id}/dokumen`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="btn btn-sm btn-outline detail-utility-btn detail-utility-doc"
-                    >
-                      <FileTextIcon size={14} />
-                      <span class="detail-utility-truncate">
-                        {t().dokumen_nama || 'Dokumen Surat Tugas (PDF)'}
-                      </span>
-                    </a>
-                  </Show>
+                    <Show when={t().catatan}>
+                      <div class="detail-note-block">
+                        <div class="detail-note-title">Catatan perjalanan</div>
+                        {t().catatan}
+                      </div>
+                    </Show>
 
-                  <Show when={t().link_monita}>
-                    <a
-                      href={normalizeUrl(t().link_monita)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="btn btn-sm btn-outline detail-utility-btn"
-                    >
-                      <ExternalLinkIcon size={14} />
-                      <span>Transaksi Monita</span>
-                    </a>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-secondary detail-utility-btn"
-                      onClick={() => handleCopyLink(t().link_monita)}
-                      title="Salin tautan Monita"
-                    >
-                      <Show when={copiedLink()} fallback={<><CopyIcon size={14} /><span>Salin Link</span></>}>
-                        <CheckIcon size={14} style="color: var(--emerald);" />
-                        <span class="text-emerald">Tersalin!</span>
-                      </Show>
-                    </button>
-                  </Show>
-                </div>
-              </Show>
-
-              <Show when={t().catatan}>
-                <div class="detail-note-block">
-                  <div class="detail-note-title">Catatan perjalanan</div>
-                  {t().catatan}
-                </div>
-              </Show>
-
-              <Show when={t().settlement_note}>
-                <div class="detail-note-block">
-                  <div class="detail-note-title">Catatan pencairan / klaim</div>
-                  {t().settlement_note}
-                </div>
-              </Show>
+                    <Show when={t().settlement_note}>
+                      <div class="detail-note-block">
+                        <div class="detail-note-title">Catatan pencairan / klaim</div>
+                        {t().settlement_note}
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
 
               <div class="detail-hero-actions">
                 <Show when={t().is_owner}>
@@ -545,7 +836,7 @@ const TripDetail: Component = () => {
                       disabled={updatingStatus()}
                       onClick={() => handleStatusChange('selesai')}
                     >
-                      <CheckIcon size={13} /> Selesai Dinas
+                      <CheckIcon size={13} /> Urus Berkas
                     </button>
                   </Show>
                   <Show when={t().status === 'selesai'}>
@@ -555,7 +846,7 @@ const TripDetail: Component = () => {
                       disabled={updatingStatus()}
                       onClick={() => handleStatusChange('diajukan')}
                     >
-                      <CheckIcon size={13} /> Sudah TTD
+                      <CheckIcon size={13} /> Ajukan Pembayaran
                     </button>
                   </Show>
                   <Show when={t().status === 'diajukan' || (t().status !== 'berlangsung' && t().status !== 'selesai' && t().status !== 'lunas' && t().uang_dinas == null)}>
@@ -564,7 +855,7 @@ const TripDetail: Component = () => {
                       class="btn btn-sm btn-primary"
                       onClick={openPayoutModal}
                     >
-                      <CheckIcon size={13} /> Catat Uang Masuk
+                      <CheckIcon size={13} /> Catat Uang Cair
                     </button>
                   </Show>
                   <Show when={t().status === 'lunas'}>
@@ -615,9 +906,9 @@ const TripDetail: Component = () => {
                             }}
                           >
                             <option value="berlangsung">Berlangsung</option>
-                            <option value="selesai">Proses · Urus Berkas</option>
-                            <option value="diajukan">Proses · Pembayaran</option>
-                            <option value="lunas">Selesai</option>
+                            <option value="selesai">Urus Berkas</option>
+                            <option value="diajukan">Menunggu Cair</option>
+                            <option value="lunas">Lunas</option>
                           </select>
                         </div>
                         <button
@@ -630,7 +921,7 @@ const TripDetail: Component = () => {
                           }}
                         >
                           <CheckIcon size={14} />
-                          <span>{t().uang_dinas != null ? 'Edit Uang Masuk' : 'Catat Uang Masuk'}</span>
+                          <span>{t().uang_dinas != null ? 'Edit Uang Cair' : 'Catat Uang Cair'}</span>
                         </button>
                         <A
                           href={'/trips/' + params.id + '/edit'}
@@ -686,7 +977,7 @@ const TripDetail: Component = () => {
               </div>
               <button
                 type="button"
-                class="btn btn-sm btn-primary"
+                class="btn btn-sm btn-primary desktop-only-btn"
                 onClick={() => { setEditingExpense(null); setShowForm(true); }}
               >
                 <PlusIcon size={14} /> Tambah
@@ -860,7 +1151,7 @@ const TripDetail: Component = () => {
                 <div class="modal-handle" />
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                   <h3 id="payout-modal-title" class="modal-title" style="margin: 0;">
-                    Catat Uang Masuk
+                    Catat Uang Cair
                   </h3>
                   <button
                     type="button"
@@ -874,7 +1165,7 @@ const TripDetail: Component = () => {
 
                 <form onSubmit={handleSavePayout} class="modal-form-body">
                   <div class="form-group">
-                    <label for="quick-uang-masuk">Uang Masuk Rekening</label>
+                    <label for="quick-uang-masuk">Uang Cair ke Rekening</label>
                     <CurrencyInput
                       id="quick-uang-masuk"
                       large
@@ -884,13 +1175,13 @@ const TripDetail: Component = () => {
                       placeholder="0"
                     />
                     <p class="form-hint">
-                      Nominal yang cair ke rekening setelah potongan hotel atau koperasi.
+                      Nominal final yang cair ke rekening setelah potongan hotel atau koperasi.
                     </p>
                   </div>
 
                   <Show when={previewNet() !== null}>
                     <div class="detail-meta-row" style="margin-bottom: 1rem; padding: 0.625rem 0.75rem; background: var(--bg-canvas); border-radius: 10px;">
-                      <span class="detail-meta-key">Pratinjau Uang Bersih</span>
+                      <span class="detail-meta-key">Pratinjau Sisa Bersih</span>
                       <strong class={`amount ${previewNet()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
                         {formatRp(previewNet()!)}
                       </strong>
@@ -951,6 +1242,12 @@ const TripDetail: Component = () => {
         loading={deleting()}
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmState(null)}
+      />
+
+      <MonitaPasteModal
+        open={showMonitaModal()}
+        onClose={() => setShowMonitaModal(false)}
+        onApply={handleApplyMonita}
       />
     </div>
   );

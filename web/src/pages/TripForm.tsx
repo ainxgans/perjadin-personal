@@ -1,10 +1,29 @@
-import { Component, createSignal, createResource, onMount, Show } from 'solid-js';
+import { Component, createSignal, createResource, createEffect, createMemo, onMount, onCleanup, Show, For } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
-import { createTrip, updateTrip, getTrip, getSBMRates, parseDocument, type SBMRate } from '../api';
-import { ArrowLeftIcon, UploadIcon, FileTextIcon, TrashIcon, CheckIcon, ChevronDownIcon } from '../components/Icons';
+import {
+  createTrip,
+  updateTrip,
+  getTrip,
+  getSBMRates,
+  parseDocument,
+  estimateTripBudget,
+  getTripComponents,
+  updateTripComponents,
+  type JenisDinas,
+  type TripComponent,
+  type MonitaParseResult,
+} from '../api';
+import { ArrowLeftIcon, UploadIcon, FileTextIcon, TrashIcon, CheckIcon, ChevronDownIcon, PlusIcon, CopyIcon } from '../components/Icons';
 import CreatableSelect from '../components/CreatableSelect';
 import CurrencyInput from '../components/CurrencyInput';
+import MonitaPasteModal from '../components/MonitaPasteModal';
 import { formatRp } from '../store/privacy';
+
+const JENIS_DINAS_OPTIONS: { value: JenisDinas; label: string; hint: string }[] = [
+  { value: 'biasa', label: 'Biasa', hint: 'Uang harian penuh setiap hari' },
+  { value: 'fullboard', label: 'Fullboard / Rapat', hint: '1 hr penuh + (N-1) hr rapat' },
+  { value: 'dalam_kota', label: 'Dalam Kota', hint: 'Tanpa hotel & tiket luar kota' },
+];
 
 const TripForm: Component = () => {
   const params = useParams();
@@ -16,26 +35,43 @@ const TripForm: Component = () => {
   const [nama, setNama] = createSignal('');
   const [tujuan, setTujuan] = createSignal('');
   const [lokasiAcara, setLokasiAcara] = createSignal('');
-  const [selectedRate, setSelectedRate] = createSignal<SBMRate | undefined>();
   const [mulai, setMulai] = createSignal('');
   const [selesai, setSelesai] = createSignal('');
-  const [uangDinas, setUangDinas] = createSignal('');
-  const [nominalMonita, setNominalMonita] = createSignal('');
-  const [estimasiTransport, setEstimasiTransport] = createSignal('');
+  const [jenisDinas, setJenisDinas] = createSignal<JenisDinas>('biasa');
+
+  // Components & auto-estimation
+  const [components, setComponents] = createSignal<TripComponent[]>([]);
+  const [componentsLocked, setComponentsLocked] = createSignal(false);
+  const [estimateSource, setEstimateSource] = createSignal('');
+  const [estimating, setEstimating] = createSignal(false);
+  const [showComponentsAccordion, setShowComponentsAccordion] = createSignal(false);
+  const [showMonitaModal, setShowMonitaModal] = createSignal(false);
+
+  // Admin & Docs metadata
+  const [nomorST, setNomorST] = createSignal('');
+  const [nomorSPD, setNomorSPD] = createSignal('');
+  const [nomorSPB, setNomorSPB] = createSignal('');
+  const [kodeAkun, setKodeAkun] = createSignal('');
   const [linkMonita, setLinkMonita] = createSignal('');
   const [dokumenUrl, setDokumenUrl] = createSignal<string | null>(null);
   const [dokumenNama, setDokumenNama] = createSignal<string | null>(null);
-  const [parseLoading, setParseLoading] = createSignal(false);
-  const [isDragOver, setIsDragOver] = createSignal(false);
-  const [parseSuccessMsg, setParseSuccessMsg] = createSignal('');
   const [catatan, setCatatan] = createSignal('');
+  const [showAdminSection, setShowAdminSection] = createSignal(false);
+
+  // Payout & Status
+  const [uangDinas, setUangDinas] = createSignal('');
   const [status, setStatus] = createSignal('berlangsung');
   const [settlementNote, setSettlementNote] = createSignal('');
   const [dibayar, setDibayar] = createSignal('');
+  const [showPayoutSection, setShowPayoutSection] = createSignal(isEdit);
+
+  // Upload & form states
+  const [parseLoading, setParseLoading] = createSignal(false);
+  const [isDragOver, setIsDragOver] = createSignal(false);
+  const [parseSuccessMsg, setParseSuccessMsg] = createSignal('');
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [initialLoading, setInitialLoading] = createSignal(isEdit);
-  const [showPayoutSection, setShowPayoutSection] = createSignal(isEdit);
 
   const tripDays = () => {
     if (!mulai() || !selesai()) return 0;
@@ -45,33 +81,70 @@ const TripForm: Component = () => {
     return Math.round((s - m) / (1000 * 60 * 60 * 24)) + 1;
   };
 
-  const matchedRate = () => {
-    if (selectedRate()) return selectedRate();
-    const dest = tujuan().toLowerCase();
-    if (!dest) return undefined;
-    return sbmRates()?.find(
-      (r) =>
-        dest.includes(r.provinsi.toLowerCase()) ||
-        (r.ibukota && dest.includes(r.ibukota.toLowerCase())) ||
-        (r.kota && r.kota.some((k) => dest.includes(k.toLowerCase())))
-    );
-  };
+  const estimasiMasukRekening = createMemo(() =>
+    components()
+      .filter((c) => c.payout_target === 'rekening_saya')
+      .reduce((sum, c) => sum + (c.total_amount || 0), 0)
+  );
 
-  const estimatedUangHarian = () => {
-    const r = matchedRate();
+  const totalSPB = createMemo(() =>
+    components().reduce((sum, c) => sum + (c.total_amount || 0), 0)
+  );
+
+  // Live debounced auto-estimator when tujuan, days, or jenisDinas changes
+  let estimateTimer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    const dest = tujuan().trim();
     const days = tripDays();
-    if (!r || days <= 0) return null;
-    return {
-      rate: r,
-      days,
-      total: r.uang_harian * days,
-    };
-  };
+    const jd = jenisDinas();
+    const locked = componentsLocked();
+    const loadingInit = initialLoading();
 
-  const transportVal = () => parseInt(estimasiTransport()) || 0;
-  const totalPaguEstimasi = () => {
-    const uh = estimatedUangHarian()?.total || 0;
-    return uh + transportVal();
+    if (estimateTimer) clearTimeout(estimateTimer);
+    if (loadingInit || locked || !dest || days <= 0) return;
+
+    estimateTimer = setTimeout(async () => {
+      setEstimating(true);
+      try {
+        const res = await estimateTripBudget(dest, days, jd);
+        if (!componentsLocked()) {
+          setComponents(res.components || []);
+          setEstimateSource(res.source_summary || '');
+        }
+      } catch {
+        // ignore transient estimate errors
+      } finally {
+        setEstimating(false);
+      }
+    }, 250);
+  });
+
+  onCleanup(() => {
+    if (estimateTimer) clearTimeout(estimateTimer);
+  });
+
+  const handleApplyMonita = (res: MonitaParseResult) => {
+    if (res.nama && !nama()) setNama(res.nama);
+    if (res.tujuan) setTujuan(res.tujuan);
+    if (res.lokasi_acara) setLokasiAcara(res.lokasi_acara);
+    if (res.tanggal_mulai) setMulai(res.tanggal_mulai);
+    if (res.tanggal_selesai) setSelesai(res.tanggal_selesai);
+    if (res.jenis_dinas) setJenisDinas(res.jenis_dinas);
+    if (res.nomor_st) setNomorST(res.nomor_st);
+    if (res.nomor_spd) setNomorSPD(res.nomor_spd);
+    if (res.nomor_spb) setNomorSPB(res.nomor_spb);
+    if (res.kode_akun) setKodeAkun(res.kode_akun);
+    if (res.components && res.components.length > 0) {
+      setComponents(res.components);
+      setComponentsLocked(true);
+      setEstimateSource('Rekap Monita');
+      setShowComponentsAccordion(true);
+    }
+    if (res.nomor_st || res.nomor_spd || res.nomor_spb) {
+      setShowAdminSection(true);
+    }
+    setShowMonitaModal(false);
+    setParseSuccessMsg('Rekap Monita berhasil diterapkan');
   };
 
   const handleFileUpload = async (file: File) => {
@@ -86,17 +159,12 @@ const TripForm: Component = () => {
     try {
       const res = await parseDocument(file);
       if (res.nama) setNama(res.nama);
-      if (res.tujuan) {
-        setTujuan(res.tujuan);
-        setSelectedRate(undefined);
-        const rate = matchedRate();
-        if (rate?.uang_transport && rate.uang_transport > 0 && !estimasiTransport()) {
-          setEstimasiTransport(String(rate.uang_transport));
-        }
-      }
+      if (res.tujuan) setTujuan(res.tujuan);
       if (res.lokasi_raw) setLokasiAcara(res.lokasi_raw);
       if (res.tanggal_mulai) setMulai(res.tanggal_mulai);
       if (res.tanggal_selesai) setSelesai(res.tanggal_selesai);
+      if (res.jenis_dinas) setJenisDinas(res.jenis_dinas);
+      if (res.nomor_surat && !nomorST()) setNomorST(res.nomor_surat);
       if (res.catatan) {
         setCatatan((prev) => (prev ? prev + '\n' + res.catatan : res.catatan));
       }
@@ -116,22 +184,48 @@ const TripForm: Component = () => {
   onMount(async () => {
     if (isEdit) {
       try {
-        const t = await getTrip(params.id!);
+        const [t, comps] = await Promise.all([getTrip(params.id!), getTripComponents(params.id!)]);
         setNama(t.nama);
         setTujuan(t.tujuan);
         if (t.lokasi_acara) setLokasiAcara(t.lokasi_acara);
         setMulai(t.tanggal_mulai);
         setSelesai(t.tanggal_selesai);
-        if (t.uang_dinas != null) setUangDinas(String(t.uang_dinas));
-        if (t.nominal_monita != null) setNominalMonita(String(t.nominal_monita));
-        if (t.estimasi_transport != null) setEstimasiTransport(String(t.estimasi_transport));
+        if (t.jenis_dinas) setJenisDinas(t.jenis_dinas);
+        if (t.nomor_st) setNomorST(t.nomor_st);
+        if (t.nomor_spd) setNomorSPD(t.nomor_spd);
+        if (t.nomor_spb) setNomorSPB(t.nomor_spb);
+        if (t.kode_akun) setKodeAkun(t.kode_akun);
         if (t.dokumen_url) setDokumenUrl(t.dokumen_url);
         if (t.dokumen_nama) setDokumenNama(t.dokumen_nama);
         if (t.link_monita) setLinkMonita(t.link_monita);
         if (t.catatan) setCatatan(t.catatan);
+        if (t.uang_dinas != null) setUangDinas(String(t.uang_dinas));
         if (t.tanggal_dibayar) setDibayar(t.tanggal_dibayar);
         if (t.status) setStatus(t.status);
         if (t.settlement_note) setSettlementNote(t.settlement_note);
+
+        if (comps && comps.length > 0) {
+          setComponents(comps);
+          setComponentsLocked(true);
+          setEstimateSource('Tersimpan');
+        } else if (t.nominal_monita != null && t.nominal_monita > 0) {
+          setComponents([
+            {
+              component_type: 'uang_harian',
+              label: 'Estimasi Cair',
+              qty: 1,
+              unit_amount: t.nominal_monita,
+              total_amount: t.nominal_monita,
+              payout_target: 'rekening_saya',
+              source: 'manual',
+            },
+          ]);
+          setComponentsLocked(true);
+        }
+
+        if (t.nomor_st || t.nomor_spd || t.nomor_spb || t.link_monita || t.catatan) {
+          setShowAdminSection(true);
+        }
         if (t.uang_dinas != null || t.tanggal_dibayar || t.settlement_note) {
           setShowPayoutSection(true);
         }
@@ -166,6 +260,46 @@ const TripForm: Component = () => {
     }
   });
 
+  const updateComponentAt = (idx: number, patch: Partial<TripComponent>) => {
+    setComponentsLocked(true);
+    setComponents((prev) =>
+      prev.map((c, i) => {
+        if (i !== idx) return c;
+        const next = { ...c, ...patch, source: patch.source || 'manual' };
+        if (patch.total_amount !== undefined) {
+          next.unit_amount = next.qty > 0 ? Math.round(patch.total_amount / next.qty) : patch.total_amount;
+        }
+        return next;
+      })
+    );
+  };
+
+  const addEmptyComponent = () => {
+    setComponentsLocked(true);
+    setComponents((prev) => [
+      ...prev,
+      {
+        component_type: 'lainnya',
+        label: 'Komponen Tambahan',
+        qty: 1,
+        unit_amount: 0,
+        total_amount: 0,
+        payout_target: 'rekening_saya',
+        source: 'manual',
+      },
+    ]);
+    setShowComponentsAccordion(true);
+  };
+
+  const removeComponentAt = (idx: number) => {
+    setComponentsLocked(true);
+    setComponents((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleResetEstimate = () => {
+    setComponentsLocked(false);
+  };
+
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     setError('');
@@ -175,20 +309,36 @@ const TripForm: Component = () => {
     }
     setLoading(true);
     try {
+      let normalizedLink = linkMonita().trim();
+      if (normalizedLink && !/^https?:\/\//i.test(normalizedLink)) {
+        normalizedLink = 'https://' + normalizedLink;
+      }
+
+      const estRek = estimasiMasukRekening();
+      const taksiSum = components()
+        .filter((c) => c.component_type === 'taksi_riil')
+        .reduce((s, c) => s + (c.total_amount || 0), 0);
+
       const data: any = {
         nama: nama(),
         tujuan: tujuan(),
         lokasi_acara: lokasiAcara(),
         tanggal_mulai: mulai(),
         tanggal_selesai: selesai(),
+        jenis_dinas: jenisDinas(),
+        nomor_st: nomorST(),
+        nomor_spd: nomorSPD(),
+        nomor_spb: nomorSPB(),
+        kode_akun: kodeAkun(),
+        link_monita: normalizedLink,
+        catatan: catatan(),
+        settlement_note: settlementNote(),
+        uang_dinas: uangDinas() ? parseInt(uangDinas(), 10) : null,
+        nominal_monita: components().length > 0 ? estRek : null,
+        estimasi_transport: taksiSum > 0 ? taksiSum : null,
+        tanggal_dibayar: dibayar() ? dibayar() : null,
       };
-      if (uangDinas()) data.uang_dinas = parseInt(uangDinas());
-      if (nominalMonita()) data.nominal_monita = parseInt(nominalMonita());
-      if (estimasiTransport()) {
-        data.estimasi_transport = parseInt(estimasiTransport());
-      } else if (isEdit) {
-        data.estimasi_transport = null;
-      }
+
       if (dokumenUrl()) {
         data.dokumen_url = dokumenUrl();
         data.dokumen_nama = dokumenNama();
@@ -196,20 +346,21 @@ const TripForm: Component = () => {
         data.dokumen_url = null;
         data.dokumen_nama = null;
       }
-      let normalizedLink = linkMonita().trim();
-      if (normalizedLink && !/^https?:\/\//i.test(normalizedLink)) {
-        normalizedLink = 'https://' + normalizedLink;
-      }
-      data.link_monita = normalizedLink;
-      data.catatan = catatan();
-      data.settlement_note = settlementNote();
-      if (isEdit) data.status = status();
-      if (dibayar()) data.tanggal_dibayar = dibayar();
 
       if (isEdit) {
+        data.status = status();
         await updateTrip(params.id!, data);
+        await updateTripComponents(params.id!, {
+          components: components(),
+          jenis_dinas: jenisDinas(),
+          nomor_st: nomorST(),
+          nomor_spd: nomorSPD(),
+          nomor_spb: nomorSPB(),
+          kode_akun: kodeAkun(),
+        });
         navigate(`/trips/${params.id}`);
       } else {
+        data.components = components();
         const trip = await createTrip(data);
         navigate(`/trips/${trip.id}`);
       }
@@ -250,7 +401,7 @@ const TripForm: Component = () => {
             }
           >
             <form onSubmit={handleSubmit}>
-              {/* Import PDF Surat Tugas / Undangan */}
+              {/* Import PDF Surat Tugas / Undangan + Paste Monita */}
               <div style="margin-bottom: 1.25rem;">
                 <input
                   id="doc-upload-input"
@@ -298,10 +449,10 @@ const TripForm: Component = () => {
                           <div class="pdf-dropzone-inner">
                             <div class="pdf-dropzone-title">
                               <UploadIcon size={16} />
-                              <span>Import dari Surat Tugas / Undangan (PDF)</span>
+                              <span>Import Surat Tugas / Undangan (PDF)</span>
                             </div>
                             <div class="pdf-dropzone-sub">
-                              Klik atau seret file PDF untuk deteksi otomatis agenda, lokasi, dan tanggal dinas
+                              Klik atau seret PDF untuk isi agenda, lokasi, jenis dinas &amp; tanggal otomatis
                             </div>
                           </div>
                         }
@@ -346,289 +497,384 @@ const TripForm: Component = () => {
                   </div>
                 </Show>
 
-                <Show when={parseSuccessMsg()}>
-                  <div style="margin-top: 0.5rem; font-size: var(--text-sm); color: var(--emerald); display: flex; align-items: center; gap: 0.375rem;">
-                    <CheckIcon size={14} />
-                    <span>{parseSuccessMsg()}</span>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.625rem; gap: 0.5rem; flex-wrap: wrap;">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline"
+                    onClick={() => setShowMonitaModal(true)}
+                  >
+                    <CopyIcon size={14} />
+                    <span>Tempel Rekap Monita</span>
+                  </button>
+                  <Show when={parseSuccessMsg()}>
+                    <div style="font-size: var(--text-sm); color: var(--emerald); display: flex; align-items: center; gap: 0.375rem;">
+                      <CheckIcon size={14} />
+                      <span>{parseSuccessMsg()}</span>
+                    </div>
+                  </Show>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="nama">Nama Perjalanan</label>
+                <input
+                  id="nama"
+                  class="form-control"
+                  value={nama()}
+                  onInput={(e) => setNama(e.currentTarget.value)}
+                  placeholder="Contoh: Raker Yogyakarta Q1"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="tujuan">Kota / Wilayah Tujuan</label>
+                <CreatableSelect
+                  value={tujuan()}
+                  options={sbmRates() || []}
+                  placeholder="Pilih atau cari kota / provinsi..."
+                  onChange={(val) => setTujuan(val)}
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label for="lokasi-acara">Lokasi Acara / Hotel (Opsional)</label>
+                <input
+                  id="lokasi-acara"
+                  class="form-control"
+                  value={lokasiAcara()}
+                  onInput={(e) => setLokasiAcara(e.currentTarget.value)}
+                  placeholder="Contoh: GRAMM Hotel Jl. Laksda Adisucipto No. 82, Sleman"
+                />
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="mulai">Tanggal Mulai</label>
+                  <input
+                    id="mulai"
+                    type="date"
+                    class="form-control"
+                    value={mulai()}
+                    onInput={(e) => setMulai(e.currentTarget.value)}
+                    required
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label for="selesai">Tanggal Selesai</label>
+                  <input
+                    id="selesai"
+                    type="date"
+                    class="form-control"
+                    value={selesai()}
+                    onInput={(e) => setSelesai(e.currentTarget.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Jenis Dinas Chips */}
+              <div class="form-group">
+                <label>Jenis Dinas</label>
+                <div class="jenis-chip-group" role="radiogroup" aria-label="Jenis Dinas">
+                  <For each={JENIS_DINAS_OPTIONS}>
+                    {(opt) => (
+                      <button
+                        type="button"
+                        class={`jenis-chip ${jenisDinas() === opt.value ? 'active' : ''}`}
+                        aria-pressed={jenisDinas() === opt.value}
+                        onClick={() => setJenisDinas(opt.value)}
+                      >
+                        <span class="jenis-chip-title">{opt.label}</span>
+                        <span class="jenis-chip-hint">{opt.hint}</span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
+
+              {/* Seamless Auto-Estimator Summary + Collapsible Breakdown */}
+              <Show when={tujuan().trim() && tripDays() > 0}>
+                <div class="sbm-calculator-box">
+                  <div class="sbm-calculator-header">
+                    <div>
+                      <div style="font-size: var(--text-sm); color: var(--text-muted);">
+                        Estimasi Masuk Rekening ({tripDays()} hari)
+                      </div>
+                      <div class="amount text-sky" style="font-size: 1.25rem; font-weight: 800;">
+                        {estimating() ? 'Menghitung...' : formatRp(estimasiMasukRekening())}
+                      </div>
+                    </div>
+                    <div style="text-align: right;">
+                      <Show when={estimateSource()}>
+                        <span class="badge badge-subtle" style="font-size: 0.75rem;">
+                          {estimateSource()}
+                        </span>
+                      </Show>
+                      <Show when={totalSPB() > estimasiMasukRekening()}>
+                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
+                          Total SPB: <strong class="amount">{formatRp(totalSPB())}</strong>
+                        </div>
+                      </Show>
+                    </div>
+                  </div>
+
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 0.5rem; border-top: 1px solid var(--border-subtle); gap: 0.5rem; flex-wrap: wrap;">
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      style="padding: 0.25rem 0.5rem; font-size: var(--text-sm);"
+                      onClick={() => setShowComponentsAccordion((v) => !v)}
+                    >
+                      <span>{showComponentsAccordion() ? 'Sembunyikan rincian' : `Lihat / ubah rincian (${components().length})`}</span>
+                      <ChevronDownIcon
+                        size={14}
+                        style={showComponentsAccordion() ? 'transform: rotate(180deg); transition: transform 150ms ease;' : 'transition: transform 150ms ease;'}
+                      />
+                    </button>
+                    <Show when={componentsLocked()}>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline"
+                        style="min-height: 28px; padding: 0.125rem 0.5rem; font-size: 0.75rem;"
+                        onClick={handleResetEstimate}
+                      >
+                        Hitung ulang otomatis
+                      </button>
+                    </Show>
+                  </div>
+
+                  <Show when={showComponentsAccordion()}>
+                    <div class="component-list" style="margin-top: 0.75rem;">
+                      <For each={components()}>
+                        {(comp, idx) => (
+                          <div class="component-edit-row">
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex: 1; min-width: 180px;">
+                              <input
+                                class="form-control"
+                                style="min-height: 36px; padding: 0.25rem 0.625rem; font-size: var(--text-sm);"
+                                value={comp.label}
+                                onInput={(e) => updateComponentAt(idx(), { label: e.currentTarget.value })}
+                                placeholder="Nama komponen"
+                              />
+                            </div>
+                            <div style="display: flex; gap: 0.375rem; align-items: center; flex-wrap: wrap;">
+                              <CurrencyInput
+                                compact
+                                value={String(comp.total_amount || 0)}
+                                onInput={(v) => updateComponentAt(idx(), { total_amount: parseInt(v || '0', 10) || 0 })}
+                              />
+                              <button
+                                type="button"
+                                class={`payout-pill ${comp.payout_target === 'koperasi' ? 'koperasi' : 'rekening'}`}
+                                onClick={() =>
+                                  updateComponentAt(idx(), {
+                                    payout_target: comp.payout_target === 'koperasi' ? 'rekening_saya' : 'koperasi',
+                                  })
+                                }
+                                title="Ketuk untuk ubah penerima dana"
+                              >
+                                {comp.payout_target === 'koperasi' ? 'Koperasi' : 'Masuk Rekening'}
+                              </button>
+                              <button
+                                type="button"
+                                class="btn-icon-subtle"
+                                style="color: var(--rose);"
+                                onClick={() => removeComponentAt(idx())}
+                                aria-label="Hapus komponen"
+                              >
+                                <TrashIcon size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </For>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline"
+                        style="align-self: flex-start; margin-top: 0.25rem;"
+                        onClick={addEmptyComponent}
+                      >
+                        <PlusIcon size={13} /> Tambah Komponen
+                      </button>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
+
+              {/* Info Administrasi & Dokumen */}
+              <div class="collapsible-section">
+                <button
+                  type="button"
+                  class="collapsible-trigger"
+                  aria-expanded={showAdminSection()}
+                  onClick={() => setShowAdminSection((v) => !v)}
+                >
+                  <span>Info Administrasi &amp; Catatan (Opsional)</span>
+                  <ChevronDownIcon
+                    size={16}
+                    style={showAdminSection() ? 'transform: rotate(180deg); transition: transform 150ms ease;' : 'transition: transform 150ms ease;'}
+                  />
+                </button>
+                <Show when={showAdminSection()}>
+                  <div class="collapsible-body">
+                    <div class="form-grid-2" style="margin-top: 0.75rem;">
+                      <div class="form-group">
+                        <label for="nomorST">Nomor Surat Tugas (ST)</label>
+                        <input
+                          id="nomorST"
+                          class="form-control"
+                          value={nomorST()}
+                          onInput={(e) => setNomorST(e.currentTarget.value)}
+                          placeholder="3585/ST/SBPH/2026"
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="nomorSPB">Nomor SPB / SPP-SPM</label>
+                        <input
+                          id="nomorSPB"
+                          class="form-control"
+                          value={nomorSPB()}
+                          onInput={(e) => setNomorSPB(e.currentTarget.value)}
+                          placeholder="01394/PB/2026"
+                        />
+                      </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                      <div class="form-group">
+                        <label for="nomorSPD">Nomor SPD</label>
+                        <input
+                          id="nomorSPD"
+                          class="form-control"
+                          value={nomorSPD()}
+                          onInput={(e) => setNomorSPD(e.currentTarget.value)}
+                          placeholder="004/SPD/PPK/..."
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="linkMonita">Link Monita</label>
+                        <input
+                          id="linkMonita"
+                          type="url"
+                          class="form-control"
+                          value={linkMonita()}
+                          onInput={(e) => setLinkMonita(e.currentTarget.value)}
+                          placeholder="https://monita.bphmigas.com/..."
+                        />
+                      </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label for="catatan">Catatan Perjalanan (Rekan, Agenda, Kendaraan)</label>
+                      <textarea
+                        id="catatan"
+                        class="form-control"
+                        rows="3"
+                        value={catatan()}
+                        onInput={(e) => setCatatan(e.currentTarget.value)}
+                        placeholder="Catatan tim, detail whoosh/taksi, atau agenda..."
+                        style="resize: vertical;"
+                      />
+                    </div>
                   </div>
                 </Show>
               </div>
 
-            <div class="form-group">
-              <label for="nama">Nama Perjalanan</label>
-              <input
-                id="nama"
-                class="form-control"
-                value={nama()}
-                onInput={(e) => setNama(e.currentTarget.value)}
-                placeholder="Contoh: Raker Yogyakarta Q1"
-                required
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="tujuan">Kota / Wilayah Tujuan</label>
-              <CreatableSelect
-                value={tujuan()}
-                options={sbmRates() || []}
-                placeholder="Pilih atau cari kota / provinsi..."
-                onChange={(val, rate) => {
-                  setTujuan(val);
-                  setSelectedRate(rate);
-                  if (rate?.uang_transport && rate.uang_transport > 0 && (!isEdit || !estimasiTransport())) {
-                    setEstimasiTransport(String(rate.uang_transport));
-                  }
-                }}
-                required
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="lokasi-acara">Lokasi Acara / Alamat Spesifik (Opsional)</label>
-              <input
-                id="lokasi-acara"
-                class="form-control"
-                value={lokasiAcara()}
-                onInput={(e) => setLokasiAcara(e.currentTarget.value)}
-                placeholder="Contoh: GRAMM Hotel Jl. Laksda Adisucipto No. 82, Sleman"
-              />
-            </div>
-
-            <div class="form-grid-2">
-              <div class="form-group">
-                <label for="mulai">Tanggal Mulai</label>
-                <input
-                  id="mulai"
-                  type="date"
-                  class="form-control"
-                  value={mulai()}
-                  onInput={(e) => setMulai(e.currentTarget.value)}
-                  required
-                />
-              </div>
-
-              <div class="form-group">
-                <label for="selesai">Tanggal Selesai</label>
-                <input
-                  id="selesai"
-                  type="date"
-                  class="form-control"
-                  value={selesai()}
-                  onInput={(e) => setSelesai(e.currentTarget.value)}
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Kalkulator Pagu Monita (Uang Harian + Transport) */}
-            <Show
-              when={estimatedUangHarian()}
-              fallback={
-                <div class="form-group">
-                  <label for="estimasiTransport">Estimasi Transport (Taksi / Tiket, Opsional)</label>
-                  <CurrencyInput
-                    id="estimasiTransport"
-                    allowEmpty
-                    value={estimasiTransport()}
-                    onInput={setEstimasiTransport}
-                    placeholder="0"
+              {/* Pencairan & Status */}
+              <div class="collapsible-section">
+                <button
+                  type="button"
+                  class="collapsible-trigger"
+                  aria-expanded={showPayoutSection()}
+                  onClick={() => setShowPayoutSection((v) => !v)}
+                >
+                  <span>Pencairan &amp; Status (Opsional)</span>
+                  <ChevronDownIcon
+                    size={16}
+                    style={showPayoutSection() ? 'transform: rotate(180deg); transition: transform 150ms ease;' : 'transition: transform 150ms ease;'}
                   />
-                </div>
-              }
-            >
-              {(est) => (
-                <div class="sbm-calculator-box">
-                  <div class="sbm-calculator-header">
-                    <span class="sbm-calculator-title">Kalkulator Pagu Monita</span>
-                    <span class="sbm-calculator-region">{est().rate.provinsi}</span>
-                  </div>
+                </button>
+                <Show when={showPayoutSection()}>
+                  <div class="collapsible-body">
+                    {isEdit && (
+                      <div class="form-group" style="margin-top: 0.75rem;">
+                        <label for="status">Status</label>
+                        <select
+                          id="status"
+                          class="form-control"
+                          value={status()}
+                          onChange={(e) => setStatus(e.currentTarget.value)}
+                        >
+                          <option value="berlangsung">Berlangsung</option>
+                          <option value="selesai">Urus Berkas</option>
+                          <option value="diajukan">Menunggu Cair</option>
+                          <option value="lunas">Lunas</option>
+                        </select>
+                      </div>
+                    )}
 
-                  <div class="sbm-calculator-row">
-                    <span style="color: var(--text-secondary);">
-                      Uang Harian ({est().days} hari × {formatRp(est().rate.uang_harian)})
-                    </span>
-                    <strong class="amount text-emerald">{formatRp(est().total)}</strong>
-                  </div>
-
-                  <div style="display: flex; flex-direction: column; gap: 0.375rem;">
-                    <div class="sbm-transport-row">
-                      <label for="calc-transport" style="font-size: var(--text-sm); color: var(--text-secondary); margin: 0; flex: 1;">
-                        Uang Transport PP (per perjalanan)
-                      </label>
+                    <div class="form-group" style={isEdit ? undefined : 'margin-top: 0.75rem;'}>
+                      <label for="uangDinas">Uang Cair ke Rekening (Opsional)</label>
                       <CurrencyInput
-                        id="calc-transport"
+                        id="uangDinas"
                         allowEmpty
-                        compact
-                        value={estimasiTransport()}
-                        onInput={setEstimasiTransport}
+                        value={uangDinas()}
+                        onInput={setUangDinas}
                         placeholder="0"
                       />
+                      <p class="form-hint">Nominal final yang masuk rekening setelah potongan koperasi/hotel, sebelum dikurangi pengeluaran pribadi.</p>
                     </div>
-                    <Show
-                      when={est().rate.uang_transport > 0}
-                      fallback={
-                        <span style="font-size: var(--text-sm); color: var(--text-muted);">
-                          Tarif master transport belum diatur (bisa diisi manual).
-                        </span>
-                      }
-                    >
-                      <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--text-sm); color: var(--text-muted);">
-                        <span>Master PP: {formatRp(est().rate.uang_transport)}</span>
-                        <Show when={Number(estimasiTransport() || 0) !== est().rate.uang_transport}>
-                          <button
-                            type="button"
-                            class="btn btn-sm btn-outline"
-                            style="min-height: 28px; padding: 0.125rem 0.625rem;"
-                            onClick={() => setEstimasiTransport(String(est().rate.uang_transport))}
-                          >
-                            Pakai tarif master
-                          </button>
-                        </Show>
-                      </div>
-                    </Show>
-                  </div>
 
-                  <div class="sbm-calculator-footer">
-                    <div>
-                      <div style="font-size: var(--text-sm); color: var(--text-muted);">Total Estimasi Monita</div>
-                      <div class="amount text-sky" style="font-size: var(--text-heading); font-weight: 800;">
-                        {formatRp(totalPaguEstimasi())}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-primary"
-                      onClick={() => setNominalMonita(String(totalPaguEstimasi()))}
-                    >
-                      Gunakan sebagai Estimasi Monita
-                    </button>
-                  </div>
-                </div>
-              )}
-            </Show>
-
-            <div class="form-group">
-              <label for="nominalMonita">Estimasi Monita (Opsional)</label>
-              <CurrencyInput
-                id="nominalMonita"
-                allowEmpty
-                value={nominalMonita()}
-                onInput={setNominalMonita}
-                placeholder="0"
-              />
-              <p class="form-hint">Perkiraan pagu dari jumlah hari, uang harian, dan transport sebelum potongan.</p>
-            </div>
-
-            <div class="form-group">
-              <label for="linkMonita">Link Monita (Opsional)</label>
-              <input
-                id="linkMonita"
-                type="url"
-                class="form-control"
-                value={linkMonita()}
-                onInput={(e) => setLinkMonita(e.currentTarget.value)}
-                placeholder="https://monita.bphmigas.com/..."
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="catatan">Catatan Perjalanan (Rekan, Agenda, Kendaraan, Opsional)</label>
-              <textarea
-                id="catatan"
-                class="form-control"
-                rows="3"
-                value={catatan()}
-                onInput={(e) => setCatatan(e.currentTarget.value)}
-                placeholder="Catatan tim, detail whoosh/taksi, atau agenda..."
-                style="resize: vertical;"
-              />
-            </div>
-
-            <div class="collapsible-section">
-              <button
-                type="button"
-                class="collapsible-trigger"
-                aria-expanded={showPayoutSection()}
-                onClick={() => setShowPayoutSection((v) => !v)}
-              >
-                <span>Pencairan &amp; Pelunasan (Opsional)</span>
-                <ChevronDownIcon
-                  size={16}
-                  style={showPayoutSection() ? 'transform: rotate(180deg); transition: transform 150ms ease;' : 'transition: transform 150ms ease;'}
-                />
-              </button>
-              <Show when={showPayoutSection()}>
-                <div class="collapsible-body">
-                  {isEdit && (
-                    <div class="form-group" style="margin-top: 0.75rem;">
-                      <label for="status">Status</label>
-                      <select
-                        id="status"
+                    <div class="form-group">
+                      <label for="dibayar">Tanggal Cair (Opsional)</label>
+                      <input
+                        id="dibayar"
+                        type="date"
                         class="form-control"
-                        value={status()}
-                        onChange={(e) => setStatus(e.currentTarget.value)}
-                      >
-                        <option value="berlangsung">Berlangsung (by date)</option>
-                        <option value="selesai">Proses · Urus Berkas (Belum TTD)</option>
-                        <option value="diajukan">Proses · Pembayaran (Sudah TTD)</option>
-                        <option value="lunas">Selesai</option>
-                      </select>
+                        value={dibayar()}
+                        onInput={(e) => setDibayar(e.currentTarget.value)}
+                      />
                     </div>
-                  )}
 
-                  <div class="form-group" style={isEdit ? undefined : 'margin-top: 0.75rem;'}>
-                    <label for="uangDinas">Uang Masuk Rekening (Opsional)</label>
-                    <CurrencyInput
-                      id="uangDinas"
-                      allowEmpty
-                      value={uangDinas()}
-                      onInput={setUangDinas}
-                      placeholder="0"
-                    />
-                    <p class="form-hint">Nominal yang cair ke rekening, biasanya sudah dipotong hotel atau tiket koperasi, tapi belum dikurangi pengeluaran pribadi.</p>
+                    <div class="form-group" style="margin-bottom: 0;">
+                      <label for="settlementNote">Catatan Pencairan (Opsional)</label>
+                      <textarea
+                        id="settlementNote"
+                        class="form-control"
+                        rows="2"
+                        value={settlementNote()}
+                        onInput={(e) => setSettlementNote(e.currentTarget.value)}
+                        placeholder="Catatan terkait klaim atau pencairan..."
+                        style="resize: vertical;"
+                      />
+                    </div>
                   </div>
+                </Show>
+              </div>
 
-                  <div class="form-group">
-                    <label for="dibayar">Tanggal Pencairan / Dibayar (Opsional)</label>
-                    <input
-                      id="dibayar"
-                      type="date"
-                      class="form-control"
-                      value={dibayar()}
-                      onInput={(e) => setDibayar(e.currentTarget.value)}
-                    />
-                  </div>
+              {error() && <p class="text-rose" style="margin-bottom: 1rem; font-size: 0.8125rem;">{error()}</p>}
 
-                  <div class="form-group" style="margin-bottom: 0;">
-                    <label for="settlementNote">Catatan Pencairan / Klaim (Opsional)</label>
-                    <textarea
-                      id="settlementNote"
-                      class="form-control"
-                      rows="2"
-                      value={settlementNote()}
-                      onInput={(e) => setSettlementNote(e.currentTarget.value)}
-                      placeholder="Catatan terkait klaim atau pencairan..."
-                      style="resize: vertical;"
-                    />
-                  </div>
-                </div>
-              </Show>
-            </div>
-
-            {error() && <p class="text-rose" style="margin-bottom: 1rem; font-size: 0.8125rem;">{error()}</p>}
-
-            <div class="form-actions">
-              <button type="button" class="btn btn-outline" onClick={() => navigate(-1)}>
-                Batal
-              </button>
-              <button type="submit" class="btn btn-primary" disabled={loading()}>
-                {loading() ? 'Menyimpan...' : 'Simpan'}
-              </button>
-            </div>
-          </form>
+              <div class="form-actions">
+                <button type="button" class="btn btn-outline" onClick={() => navigate(-1)}>
+                  Batal
+                </button>
+                <button type="submit" class="btn btn-primary" disabled={loading()}>
+                  {loading() ? 'Menyimpan...' : 'Simpan'}
+                </button>
+              </div>
+            </form>
           </Show>
         </div>
       </div>
+
+      <MonitaPasteModal
+        open={showMonitaModal()}
+        onClose={() => setShowMonitaModal(false)}
+        onApply={handleApplyMonita}
+      />
     </div>
   );
 };

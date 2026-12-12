@@ -52,7 +52,7 @@ const AdminHub: Component = () => {
                 <span class="amount text-rose" style="font-weight: 700;">{formatRp(stats()!.total_expenses_rp)}</span>
               </div>
               <div style="display: flex; justify-content: space-between; font-size: 0.8125rem;">
-                <span style="color: var(--text-secondary);">Total Anggaran Dinas:</span>
+                <span style="color: var(--text-secondary);">Total Uang Cair:</span>
                 <span class="amount text-emerald" style="font-weight: 700;">{formatRp(stats()!.total_uang_dinas_rp)}</span>
               </div>
             </div>

@@ -23,11 +23,14 @@ const ExpenseForm: Component<{
   const [pmId, setPmId] = createSignal(props.expense?.payment_method_id || props.prefill?.payment_method_id || '');
   const [deskripsi, setDeskripsi] = createSignal(props.expense?.deskripsi || props.prefill?.deskripsi || '');
   const [jumlah, setJumlah] = createSignal(
-    props.expense?.jumlah != null
+    props.expense?.jumlah != null && props.expense.jumlah > 0
       ? String(props.expense.jumlah)
-      : props.prefill?.jumlah != null
+      : props.prefill?.jumlah != null && props.prefill.jumlah > 0
       ? String(props.prefill.jumlah)
-      : '0'
+      : ''
+  );
+  const [belumPasti, setBelumPasti] = createSignal(
+    props.expense ? props.expense.jumlah === 0 : false
   );
   const [tanggal, setTanggal] = createSignal(props.expense?.tanggal || props.defaultDate || getTodayWIB());
   const [error, setError] = createSignal('');
@@ -77,9 +80,9 @@ const ExpenseForm: Component<{
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     setError('');
-    const amt = jumlah() === '' ? 0 : parseInt(jumlah());
-    if (isNaN(amt) || amt < 0) {
-      setError('Jumlah harus >= 0');
+    const amt = belumPasti() ? 0 : parseInt(jumlah() || '', 10);
+    if (!belumPasti() && (isNaN(amt) || amt <= 0)) {
+      setError('Masukkan nominal > 0 atau centang "Nominal belum pasti"');
       return;
     }
     if (!pmId()) {
@@ -208,21 +211,37 @@ const ExpenseForm: Component<{
           <div class="form-group">
             <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.375rem;">
               <label style="margin-bottom: 0;">Jumlah Nominal</label>
-              <span style="font-size: var(--text-sm); color: var(--text-muted);">Default 0 (belum pasti)</span>
+              <label style="display: inline-flex; align-items: center; gap: 0.375rem; font-size: var(--text-sm); color: var(--text-muted); font-weight: 500; margin: 0; cursor: pointer;">
+                <input
+                  type="checkbox"
+                  checked={belumPasti()}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    setBelumPasti(checked);
+                    if (checked) setJumlah('0');
+                    else if (jumlah() === '0') setJumlah('');
+                  }}
+                />
+                Nominal belum pasti (Rp 0)
+              </label>
             </div>
             <CurrencyInput
               large
-              value={jumlah()}
-              onInput={setJumlah}
+              allowEmpty
+              value={belumPasti() ? '0' : jumlah()}
+              onInput={(v) => {
+                if (belumPasti() && v && v !== '0') setBelumPasti(false);
+                setJumlah(v);
+              }}
               placeholder="0"
             />
             <div class="quick-preset-row" aria-label="Tambah cepat nominal">
-              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(10000)}>+10rb</button>
-              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(25000)}>+25rb</button>
-              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(50000)}>+50rb</button>
-              <button type="button" class="quick-preset-chip" onClick={() => addAmountPreset(100000)}>+100rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => { setBelumPasti(false); addAmountPreset(10000); }}>+10rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => { setBelumPasti(false); addAmountPreset(25000); }}>+25rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => { setBelumPasti(false); addAmountPreset(50000); }}>+50rb</button>
+              <button type="button" class="quick-preset-chip" onClick={() => { setBelumPasti(false); addAmountPreset(100000); }}>+100rb</button>
               <Show when={(parseInt(jumlah() || '0', 10) || 0) > 0}>
-                <button type="button" class="quick-preset-chip" onClick={() => setJumlah('0')}>Reset</button>
+                <button type="button" class="quick-preset-chip" onClick={() => setJumlah('')}>Reset</button>
               </Show>
             </div>
           </div>

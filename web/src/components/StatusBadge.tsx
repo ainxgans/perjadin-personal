@@ -3,11 +3,11 @@ import { PlaneIcon, CheckIcon, ClockIcon, FileTextIcon } from './Icons';
 
 const statusConfig: Record<string, { label: string; class: string; icon: Component<any> }> = {
   berlangsung: { label: 'Berlangsung', class: 'badge badge-blue', icon: PlaneIcon },
-  selesai: { label: 'Proses · Urus Berkas', class: 'badge badge-amber', icon: FileTextIcon },
-  diajukan: { label: 'Proses · Pembayaran', class: 'badge badge-violet', icon: ClockIcon },
-  lunas: { label: 'Selesai', class: 'badge badge-green', icon: CheckIcon },
+  selesai: { label: 'Urus Berkas', class: 'badge badge-amber', icon: FileTextIcon },
+  diajukan: { label: 'Menunggu Cair', class: 'badge badge-violet', icon: ClockIcon },
+  lunas: { label: 'Lunas', class: 'badge badge-green', icon: CheckIcon },
   // ponytail: legacy fallback for urus_berkas
-  urus_berkas: { label: 'Proses · Urus Berkas', class: 'badge badge-amber', icon: FileTextIcon },
+  urus_berkas: { label: 'Urus Berkas', class: 'badge badge-amber', icon: FileTextIcon },
 };
 
 const StatusBadge: Component<{ status: string }> = (props) => {

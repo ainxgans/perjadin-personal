@@ -31,15 +31,16 @@ const Dashboard: Component = () => {
   const initialQ = typeof searchParams.q === 'string' ? searchParams.q : '';
   const initialYear = typeof searchParams.year === 'string' ? searchParams.year : '';
   const rawStatus = typeof searchParams.status === 'string' ? searchParams.status : 'all';
-  const validStatuses = ['all', 'berlangsung', 'selesai', 'talangan', 'lunas'];
+  const validStatuses = ['all', 'berlangsung', 'selesai', 'diajukan', 'lunas'];
   const initialStatus = validStatuses.includes(rawStatus) ? rawStatus : 'all';
+  const initialTalangan = rawStatus === 'talangan';
 
   const PAGE_SIZE = 10;
   const savedView = typeof window !== 'undefined' ? localStorage.getItem('perjadin_view_mode') : null;
   const [searchQuery, setSearchQuery] = createSignal(initialQ);
   const [selectedYear, setSelectedYear] = createSignal<string>(initialYear);
   const [statusFilter, setStatusFilter] = createSignal<string>(initialStatus);
-  const [prosesSubFilter, setProsesSubFilter] = createSignal<'all' | 'selesai' | 'diajukan'>('all');
+  const [onlyTalangan, setOnlyTalangan] = createSignal<boolean>(initialTalangan);
   const [viewMode, setViewMode] = createSignal<'grid' | 'list'>(savedView === 'list' ? 'list' : 'grid');
   const [currentPage, setCurrentPage] = createSignal(1);
 
@@ -66,7 +67,7 @@ const Dashboard: Component = () => {
     searchQuery();
     selectedYear();
     statusFilter();
-    prosesSubFilter();
+    onlyTalangan();
     setCurrentPage(1);
   });
 
@@ -75,6 +76,7 @@ const Dashboard: Component = () => {
     const query = searchQuery().toLowerCase().trim();
     const year = selectedYear();
     const status = statusFilter();
+    const talangan = onlyTalangan();
 
     return list.filter((t) => {
       const matchYear = !year || (t.tanggal_mulai || '').startsWith(year);
@@ -84,20 +86,15 @@ const Dashboard: Component = () => {
         t.nama.toLowerCase().includes(query) ||
         t.tujuan.toLowerCase().includes(query) ||
         (t.lokasi_acara || '').toLowerCase().includes(query) ||
-        (t.catatan || '').toLowerCase().includes(query);
+        (t.catatan || '').toLowerCase().includes(query) ||
+        (t.nomor_st || '').toLowerCase().includes(query) ||
+        (t.nomor_spd || '').toLowerCase().includes(query) ||
+        (t.nomor_spb || '').toLowerCase().includes(query);
 
-      const matchStatus =
-        status === 'all'
-          ? true
-          : status === 'talangan'
-          ? t.status !== 'lunas' && (t.talangan_count ?? 0) > 0
-          : status === 'selesai'
-          ? prosesSubFilter() === 'all'
-            ? t.status === 'selesai' || t.status === 'diajukan'
-            : t.status === prosesSubFilter()
-          : t.status === status;
+      const matchStatus = status === 'all' ? true : t.status === status;
+      const matchTalangan = !talangan || (t.status !== 'lunas' && (t.talangan_count ?? 0) > 0);
 
-      return matchYear && matchSearch && matchStatus;
+      return matchYear && matchSearch && matchStatus && matchTalangan;
     });
   });
 
@@ -150,12 +147,12 @@ const Dashboard: Component = () => {
       'Tanggal Mulai',
       'Tanggal Selesai',
       'Status',
-      'Estimasi Monita',
-      'Masuk Rekening',
-      'Pengeluaran Pribadi',
+      'Estimasi Cair',
+      'Uang Cair',
+      'Keluar Pribadi',
       'Dibayar Koperasi',
-      'Uang Bersih',
-      'Tanggal Dibayar',
+      'Sisa Bersih',
+      'Tanggal Cair',
     ];
     const lines = [
       header.join(','),
@@ -195,9 +192,9 @@ const Dashboard: Component = () => {
       <Show when={dashboard()}>
         <div class="ledger-summary-band">
           <div class="ledger-metric-cell">
-            <span class="ledger-metric-label">Estimasi belum cair</span>
+            <span class="ledger-metric-label">Estimasi Cair</span>
             <span class="ledger-metric-val text-sky amount">{formatRp(dashboard()!.estimasi_belum_cair)}</span>
-            <span class="ledger-metric-sub">Total Monita dinas aktif</span>
+            <span class="ledger-metric-sub">Hak rekening dinas aktif</span>
           </div>
           <div
             class="ledger-metric-cell"
@@ -206,25 +203,27 @@ const Dashboard: Component = () => {
             style="cursor: pointer;"
             title="Ketuk untuk melihat perjalanan dengan pengeluaran talangan"
             onClick={() => {
-              setStatusFilter('talangan');
+              setStatusFilter('all');
+              setOnlyTalangan(true);
               document.getElementById('trip-list-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setStatusFilter('talangan');
+                setStatusFilter('all');
+                setOnlyTalangan(true);
                 document.getElementById('trip-list-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }
             }}
           >
-            <span class="ledger-metric-label">Talangan belum lunas ↗</span>
+            <span class="ledger-metric-label">Talangan Belum Lunas ↗</span>
             <span class="ledger-metric-val text-amber amount">{formatRp(dashboard()!.belum_lunas)}</span>
-            <span class="ledger-metric-sub">Pengeluaran talangan dinas aktif</span>
+            <span class="ledger-metric-sub">Perlu diganti dinas aktif</span>
           </div>
           <div class="ledger-metric-cell">
-            <span class="ledger-metric-label">Masuk rekening bulan lalu</span>
-            <span class="ledger-metric-val text-emerald amount">{formatRp(dashboard()!.pemasukan_bulan_lalu)}</span>
-            <span class="ledger-metric-sub">Total cair dinas selesai</span>
+            <span class="ledger-metric-label">Uang Cair Bulan Ini</span>
+            <span class="ledger-metric-val text-emerald amount">{formatRp(dashboard()!.pemasukan_bulan_ini ?? 0)}</span>
+            <span class="ledger-metric-sub">Bulan lalu: {formatRp(dashboard()!.pemasukan_bulan_lalu)}</span>
           </div>
         </div>
       </Show>
@@ -239,7 +238,7 @@ const Dashboard: Component = () => {
               </span>
               <input
                 class="form-control"
-                placeholder="Cari perjalanan, kota, lokasi, atau catatan..."
+                placeholder="Cari nama, kota, No. ST/SPB, atau catatan..."
                 value={searchQuery()}
                 onInput={(e) => setSearchQuery(e.currentTarget.value)}
                 style={searchQuery() ? 'padding-right: 2.5rem;' : undefined}
@@ -269,6 +268,15 @@ const Dashboard: Component = () => {
                 </For>
               </select>
             </Show>
+            <button
+              type="button"
+              class={`quick-chip ${onlyTalangan() ? 'active' : ''}`}
+              aria-pressed={onlyTalangan()}
+              onClick={() => setOnlyTalangan((v) => !v)}
+              title="Tampilkan perjalanan aktif yang memiliki pengeluaran talangan"
+            >
+              Ada Talangan
+            </button>
           </div>
 
           <div class="segmented-filter" role="tablist" aria-label="Filter status perjalanan">
@@ -297,16 +305,16 @@ const Dashboard: Component = () => {
               class={`segmented-filter-btn ${statusFilter() === 'selesai' ? 'active' : ''}`}
               onClick={() => setStatusFilter('selesai')}
             >
-              Proses
+              Urus Berkas
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={statusFilter() === 'talangan'}
-              class={`segmented-filter-btn ${statusFilter() === 'talangan' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('talangan')}
+              aria-selected={statusFilter() === 'diajukan'}
+              class={`segmented-filter-btn ${statusFilter() === 'diajukan' ? 'active' : ''}`}
+              onClick={() => setStatusFilter('diajukan')}
             >
-              Ada Talangan
+              Menunggu Cair
             </button>
             <button
               type="button"
@@ -315,44 +323,10 @@ const Dashboard: Component = () => {
               class={`segmented-filter-btn ${statusFilter() === 'lunas' ? 'active' : ''}`}
               onClick={() => setStatusFilter('lunas')}
             >
-              Selesai
+              Lunas
             </button>
           </div>
         </div>
-
-        <Show when={statusFilter() === 'selesai'}>
-          <div class="sub-filter-bar">
-            <div class="segmented-filter segmented-filter-sub" role="tablist" aria-label="Sub-filter status proses">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={prosesSubFilter() === 'all'}
-                class={`segmented-filter-btn ${prosesSubFilter() === 'all' ? 'active' : ''}`}
-                onClick={() => setProsesSubFilter('all')}
-              >
-                Semua Proses
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={prosesSubFilter() === 'selesai'}
-                class={`segmented-filter-btn ${prosesSubFilter() === 'selesai' ? 'active' : ''}`}
-                onClick={() => setProsesSubFilter('selesai')}
-              >
-                Urus Berkas (Belum TTD)
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={prosesSubFilter() === 'diajukan'}
-                class={`segmented-filter-btn ${prosesSubFilter() === 'diajukan' ? 'active' : ''}`}
-                onClick={() => setProsesSubFilter('diajukan')}
-              >
-                Proses Pembayaran (Sudah TTD)
-              </button>
-            </div>
-          </div>
-        </Show>
       </div>
 
       {/* Heading */}
@@ -362,7 +336,7 @@ const Dashboard: Component = () => {
           <span style="font-size: 0.8125rem; color: var(--text-muted);">
             {filteredTrips().length} perjalanan ditemukan
             <Show when={filteredNetSummary().paidCount > 0}>
-              {' · '}Total bersih{' '}
+              {' · '}Total sisa bersih{' '}
               <strong class={`amount ${filteredNetSummary().total >= 0 ? 'text-emerald' : 'text-rose'}`}>
                 {formatRp(filteredNetSummary().total)}
               </strong>
@@ -492,7 +466,7 @@ const Dashboard: Component = () => {
 
                 return (
                   <A
-                    href={statusFilter() === 'talangan' ? `/trips/${trip.id}?filter=talangan` : `/trips/${trip.id}`}
+                    href={onlyTalangan() ? `/trips/${trip.id}?filter=talangan` : `/trips/${trip.id}`}
                     class={`ticket-card ${trip.status === 'berlangsung' ? 'ticket-card-active' : ''}`}
                   >
                     <Show
@@ -520,7 +494,7 @@ const Dashboard: Component = () => {
                                   }
                                 >
                                   <span class="ticket-list-right">
-                                    <span class="ticket-list-meta">Est. bersih</span>
+                                    <span class="ticket-list-meta">Est. sisa bersih</span>
                                     <span class={`ticket-list-amount amount ${estNet()! >= 0 ? 'text-sky' : 'text-rose'}`}>
                                       {formatSignedRp(estNet()!)}
                                     </span>
@@ -529,7 +503,7 @@ const Dashboard: Component = () => {
                               }
                             >
                               <span class="ticket-list-right">
-                                <span class="ticket-list-meta">Bersih</span>
+                                <span class="ticket-list-meta">Sisa bersih</span>
                                 <span class={`ticket-list-amount amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
                                   {formatSignedRp(netIncome()!)}
                                 </span>
@@ -566,11 +540,11 @@ const Dashboard: Component = () => {
                                 fallback={
                                   <>
                                     <div class="ticket-finance-main">
-                                      <span class="ticket-finance-label">Pengeluaran pribadi</span>
+                                      <span class="ticket-finance-label">Keluar pribadi</span>
                                       <span class="ticket-finance-val amount">{formatRp(personal())}</span>
                                     </div>
                                     <div class="ticket-finance-breakdown">
-                                      <span>Nominal cair belum diisi</span>
+                                      <span>Estimasi cair belum diisi</span>
                                       <span>Menunggu cair</span>
                                     </div>
                                   </>
@@ -578,7 +552,7 @@ const Dashboard: Component = () => {
                               >
                                 <div class="ticket-finance-main">
                                   <span class="ticket-finance-label">
-                                    {estNet()! >= 0 ? 'Est. uang bersih' : 'Melebihi estimasi'}
+                                    {estNet()! >= 0 ? 'Est. sisa bersih' : 'Melebihi estimasi'}
                                   </span>
                                   <span class={`ticket-finance-val amount ${estNet()! >= 0 ? 'text-sky' : 'text-rose'}`}>
                                     {formatSignedRp(estNet()!)}
@@ -596,7 +570,7 @@ const Dashboard: Component = () => {
                                   </div>
                                 </Show>
                                 <div class="ticket-finance-breakdown amount">
-                                  <span>Est. Monita {formatRp(trip.nominal_monita!)}</span>
+                                  <span>Est. cair {formatRp(trip.nominal_monita!)}</span>
                                   <span>Keluar pribadi {formatRp(personal())}</span>
                                 </div>
                               </Show>
@@ -604,7 +578,7 @@ const Dashboard: Component = () => {
                           >
                             <div class="ticket-finance-main">
                               <span class="ticket-finance-label">
-                                {netIncome()! >= 0 ? 'Uang bersih' : 'Kurang dana'}
+                                {netIncome()! >= 0 ? 'Sisa bersih' : 'Kurang dana'}
                               </span>
                               <span class={`ticket-finance-val amount ${netIncome()! >= 0 ? 'text-emerald' : 'text-rose'}`}>
                                 {formatSignedRp(netIncome()!)}
@@ -622,7 +596,7 @@ const Dashboard: Component = () => {
                               </div>
                             </Show>
                             <div class="ticket-finance-breakdown amount">
-                              <span>Cair {formatRp(trip.uang_dinas!)}</span>
+                              <span>Uang cair {formatRp(trip.uang_dinas!)}</span>
                               <span>Keluar pribadi {formatRp(personal())}</span>
                             </div>
                           </Show>
