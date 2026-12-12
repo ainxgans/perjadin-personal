@@ -17,9 +17,76 @@ type ParseResult struct {
 	LokasiRaw      string `json:"lokasi_raw"`
 	TanggalMulai   string `json:"tanggal_mulai"`
 	TanggalSelesai string `json:"tanggal_selesai"`
+	JenisDinas     string `json:"jenis_dinas,omitempty"`
 	Catatan        string `json:"catatan"`
 	DokumenURL     string `json:"dokumen_url,omitempty"`
 	DokumenNama    string `json:"dokumen_nama,omitempty"`
+}
+
+func detectJenisDinas(text string) string {
+	lower := strings.ToLower(text)
+	fullboardKeywords := []string{
+		"fullboard", "paket meeting", "524119", "524114",
+		"fgd", "focus group", "workshop", "bimtek",
+		"rapat kerja", "raker", "rapat koordinasi",
+	}
+	for _, kw := range fullboardKeywords {
+		if strings.Contains(lower, kw) {
+			return "fullboard"
+		}
+	}
+	if strings.Contains(lower, "524113") || strings.Contains(lower, "dalam kota") {
+		return "dalam_kota"
+	}
+	return "biasa"
+}
+
+func matchKnownLocation(raw string, knownLocations []string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	rawLower := strings.ToLower(raw)
+	bestScore := 0
+	bestLoc := ""
+
+	for _, loc := range knownLocations {
+		locLower := strings.ToLower(loc)
+		parts := strings.Split(locLower, ",")
+		primaryCity := strings.TrimSpace(parts[0])
+		if primaryCity == "" {
+			continue
+		}
+
+		score := 0
+		if strings.Contains(rawLower, primaryCity) {
+			score += 10
+			if len(parts) > 1 {
+				score += 5
+				provPart := strings.TrimSpace(parts[1])
+				provClean := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(provPart, "d.i. "), "dki "))
+				if (provPart != "" && strings.Contains(rawLower, provPart)) ||
+					(provClean != "" && strings.Contains(rawLower, provClean)) {
+					score += 20
+				}
+			}
+			if strings.Contains(rawLower, "kota "+primaryCity) || strings.Contains(rawLower, "kabupaten "+primaryCity) || strings.Contains(rawLower, "kab. "+primaryCity) {
+				score += 10
+			}
+		} else if strings.Contains(locLower, rawLower) {
+			score += 8
+		}
+
+		if score > bestScore {
+			bestScore = score
+			bestLoc = loc
+		}
+	}
+
+	if bestLoc != "" {
+		return bestLoc
+	}
+	return raw
 }
 
 var indonesianMonths = map[string]time.Month{
@@ -144,47 +211,7 @@ func ParseNaskahDinas(text string, knownLocations []string) ParseResult {
 	// beats province-only, and matching province disambiguates same-named kecamatan/kota
 	// (e.g. "Depok, Kabupaten Sleman, Yogyakarta" vs "Depok, Jawa Barat").
 	if res.LokasiRaw != "" {
-		res.Tujuan = res.LokasiRaw
-		rawLower := strings.ToLower(res.LokasiRaw)
-		bestScore := 0
-		bestLoc := ""
-
-		for _, loc := range knownLocations {
-			locLower := strings.ToLower(loc)
-			parts := strings.Split(locLower, ",")
-			primaryCity := strings.TrimSpace(parts[0])
-			if primaryCity == "" {
-				continue
-			}
-
-			score := 0
-			if strings.Contains(rawLower, primaryCity) {
-				score += 10
-				if len(parts) > 1 {
-					score += 5
-					provPart := strings.TrimSpace(parts[1])
-					provClean := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(provPart, "d.i. "), "dki "))
-					if (provPart != "" && strings.Contains(rawLower, provPart)) ||
-						(provClean != "" && strings.Contains(rawLower, provClean)) {
-						score += 20
-					}
-				}
-				if strings.Contains(rawLower, "kota "+primaryCity) || strings.Contains(rawLower, "kabupaten "+primaryCity) || strings.Contains(rawLower, "kab. "+primaryCity) {
-					score += 10
-				}
-			} else if strings.Contains(locLower, rawLower) {
-				score += 8
-			}
-
-			if score > bestScore {
-				bestScore = score
-				bestLoc = loc
-			}
-		}
-
-		if bestLoc != "" {
-			res.Tujuan = bestLoc
-		}
+		res.Tujuan = matchKnownLocation(res.LokasiRaw, knownLocations)
 	}
 
 	// 5. Agenda / Nama Kegiatan
@@ -231,6 +258,8 @@ func ParseNaskahDinas(text string, knownLocations []string) ParseResult {
 			}
 		}
 	}
+
+	res.JenisDinas = detectJenisDinas(text)
 
 	// 6. Catatan
 	if res.NomorSurat != "" {
