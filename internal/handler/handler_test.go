@@ -113,6 +113,7 @@ func parseJSON(t *testing.T, rec *httptest.ResponseRecorder) map[string]interfac
 
 func cleanupTestData(t *testing.T) {
 	t.Helper()
+	testDB.Exec("DELETE FROM trip_components")
 	testDB.Exec("DELETE FROM expenses")
 	testDB.Exec("DELETE FROM trips")
 	testDB.Exec("DELETE FROM workspace_members")

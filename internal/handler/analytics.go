@@ -105,7 +105,7 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 		// 1. Consolidated scalar metrics in a single query
 		var tripCount, paidTripsCount int
 		var personalExpense, paidPersonalExpense, lunasUangDinas, lunasExpenses int64
-		_ = db.QueryRow(`
+		if err := db.QueryRow(`
 			WITH filtered_trips AS (
 				SELECT id, status, uang_dinas, tanggal_mulai, tanggal_selesai
 				FROM trips
@@ -138,7 +138,10 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 		`, wsID, startDate, endDate).Scan(
 			&tripCount, &paidTripsCount, &data.TotalDays, &data.TotalUangDinasRp, &lunasUangDinas,
 			&data.TotalExpensesRp, &personalExpense, &paidPersonalExpense, &lunasExpenses,
-		)
+		); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
 
 		data.TotalTrips = tripCount
 		data.PersonalExpensesRp = personalExpense
@@ -148,10 +151,10 @@ func GetAnalytics(db *sql.DB) http.HandlerFunc {
 			data.AverageUangBersih = data.TotalUangBersihRp / int64(paidTripsCount)
 		}
 		if tripCount > 0 {
-			data.AverageExpenseTrip = data.TotalExpensesRp / int64(tripCount)
+			data.AverageExpenseTrip = personalExpense / int64(tripCount)
 		}
 		if data.TotalDays > 0 {
-			data.DailyBurnRate = data.TotalExpensesRp / int64(data.TotalDays)
+			data.DailyBurnRate = personalExpense / int64(data.TotalDays)
 		}
 		if data.TotalExpensesRp > 0 {
 			data.PersonalSharePct = int((personalExpense * 100) / data.TotalExpensesRp)

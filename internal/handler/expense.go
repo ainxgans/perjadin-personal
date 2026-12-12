@@ -261,8 +261,11 @@ func UpdateExpense(db *sql.DB) http.HandlerFunc {
 			tanggal = t
 		}
 
-		db.Exec(`UPDATE expenses SET category_id=$1, payment_method_id=$2, deskripsi=$3, jumlah=$4, tanggal=$5 WHERE id=$6`,
-			catID, pmID, deskripsi, jumlah, tanggal, id)
+		if _, err := db.Exec(`UPDATE expenses SET category_id=$1, payment_method_id=$2, deskripsi=$3, jumlah=$4, tanggal=$5 WHERE id=$6`,
+			catID, pmID, deskripsi, jumlah, tanggal, id); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
 
 		var e expenseResponse
 		var tgl time.Time

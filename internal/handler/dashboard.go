@@ -18,7 +18,7 @@ func GetDashboard(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		var belumLunas, pemasukanBulanLalu, estimasiBelumCair int64
+		var belumLunas, pemasukanBulanIni, pemasukanBulanLalu, estimasiBelumCair int64
 		err = db.QueryRow(`
 			WITH ws_trips AS (
 				SELECT id, status, uang_dinas, nominal_monita, tanggal_dibayar
@@ -38,6 +38,13 @@ func GetDashboard(db *sql.DB) http.HandlerFunc {
 					FROM ws_trips
 					WHERE status = 'lunas'
 						AND tanggal_dibayar IS NOT NULL
+						AND date_trunc('month', tanggal_dibayar::timestamp) = date_trunc('month', (now() AT TIME ZONE 'Asia/Jakarta'))
+				), 0),
+				COALESCE((
+					SELECT SUM(uang_dinas)
+					FROM ws_trips
+					WHERE status = 'lunas'
+						AND tanggal_dibayar IS NOT NULL
 						AND date_trunc('month', tanggal_dibayar::timestamp) = date_trunc('month', (now() AT TIME ZONE 'Asia/Jakarta') - interval '1 month')
 				), 0),
 				COALESCE((
@@ -45,7 +52,7 @@ func GetDashboard(db *sql.DB) http.HandlerFunc {
 					FROM ws_trips
 					WHERE status != 'lunas' AND uang_dinas IS NULL
 				), 0)
-		`, wsID).Scan(&belumLunas, &pemasukanBulanLalu, &estimasiBelumCair)
+		`, wsID).Scan(&belumLunas, &pemasukanBulanIni, &pemasukanBulanLalu, &estimasiBelumCair)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -55,6 +62,7 @@ func GetDashboard(db *sql.DB) http.HandlerFunc {
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"data": map[string]interface{}{
 				"belum_lunas":          belumLunas,
+				"pemasukan_bulan_ini":  pemasukanBulanIni,
 				"pemasukan_bulan_lalu": pemasukanBulanLalu,
 				"estimasi_belum_cair":  estimasiBelumCair,
 			},
