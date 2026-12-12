@@ -27,6 +27,7 @@ func TestMigrationFilesSyntax(t *testing.T) {
 	found008 := false
 	found009 := false
 	found014 := false
+	found015 := false
 	for _, f := range files {
 		content, err := os.ReadFile(f)
 		if err != nil {
@@ -103,6 +104,18 @@ func TestMigrationFilesSyntax(t *testing.T) {
 				t.Errorf("014 missing billing_type column")
 			}
 		}
+		if filepath.Base(f) == "015_trip_components_and_sbm_fullboard.sql" {
+			found015 = true
+			if !strings.Contains(s, "trip_components") {
+				t.Errorf("015 missing trip_components table")
+			}
+			if !strings.Contains(s, "uang_harian_fullboard") {
+				t.Errorf("015 missing uang_harian_fullboard column")
+			}
+			if !strings.Contains(s, "jenis_dinas") {
+				t.Errorf("015 missing jenis_dinas column")
+			}
+		}
 	}
 
 	if !found004 {
@@ -125,6 +138,9 @@ func TestMigrationFilesSyntax(t *testing.T) {
 	}
 	if !found014 {
 		t.Errorf("014_payment_method_billing_type.sql not found in migrations")
+	}
+	if !found015 {
+		t.Errorf("015_trip_components_and_sbm_fullboard.sql not found in migrations")
 	}
 }
 

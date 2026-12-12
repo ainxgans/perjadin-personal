@@ -53,6 +53,62 @@ var ValidStatuses = map[string]bool{
 	StatusLunas:       true,
 }
 
+const (
+	JenisDinasBiasa     = "biasa"
+	JenisDinasFullboard = "fullboard"
+	JenisDinasDalamKota = "dalam_kota"
+)
+
+var ValidJenisDinas = map[string]bool{
+	JenisDinasBiasa:     true,
+	JenisDinasFullboard: true,
+	JenisDinasDalamKota: true,
+}
+
+const (
+	ComponentUangHarian         = "uang_harian"
+	ComponentUangRapat          = "uang_rapat"
+	ComponentTaksiRiil          = "taksi_riil"
+	ComponentHotel              = "hotel"
+	ComponentTransportBerangkat = "transport_berangkat"
+	ComponentTransportPulang    = "transport_pulang"
+	ComponentLainnya            = "lainnya"
+)
+
+var ValidComponentTypes = map[string]bool{
+	ComponentUangHarian:         true,
+	ComponentUangRapat:          true,
+	ComponentTaksiRiil:          true,
+	ComponentHotel:              true,
+	ComponentTransportBerangkat: true,
+	ComponentTransportPulang:    true,
+	ComponentLainnya:            true,
+}
+
+const (
+	PayoutRekeningSaya = "rekening_saya"
+	PayoutKoperasi     = "koperasi"
+)
+
+var ValidPayoutTargets = map[string]bool{
+	PayoutRekeningSaya: true,
+	PayoutKoperasi:     true,
+}
+
+const (
+	SourceAutoHistory = "auto_history"
+	SourceAutoSBM     = "auto_sbm"
+	SourceMonita      = "monita"
+	SourceManual      = "manual"
+)
+
+var ValidComponentSources = map[string]bool{
+	SourceAutoHistory: true,
+	SourceAutoSBM:     true,
+	SourceMonita:      true,
+	SourceManual:      true,
+}
+
 type Trip struct {
 	ID              string     `json:"id"`
 	WorkspaceID     string     `json:"workspace_id"`
@@ -62,8 +118,13 @@ type Trip struct {
 	LokasiAcara     string     `json:"lokasi_acara"`
 	TanggalMulai    time.Time  `json:"tanggal_mulai"`
 	TanggalSelesai  time.Time  `json:"tanggal_selesai"`
-	Status          string     `json:"status"`
-	UangDinas       *int64     `json:"uang_dinas"`
+	Status            string     `json:"status"`
+	JenisDinas        string     `json:"jenis_dinas"`
+	NomorST           string     `json:"nomor_st"`
+	NomorSPD          string     `json:"nomor_spd"`
+	NomorSPB          string     `json:"nomor_spb"`
+	KodeAkun          string     `json:"kode_akun"`
+	UangDinas         *int64     `json:"uang_dinas"`
 	NominalMonita   *int64     `json:"nominal_monita"`
 	EstimasiTransport *int64   `json:"estimasi_transport,omitempty"`
 	DokumenURL      *string    `json:"dokumen_url,omitempty"`
@@ -111,14 +172,31 @@ type Expense struct {
 }
 
 type SBMRate struct {
-	ID            string    `json:"id"`
-	Provinsi      string    `json:"provinsi"`
-	Ibukota       string    `json:"ibukota"`
-	Kota          []string  `json:"kota"`
-	UangHarian    int64     `json:"uang_harian"`
-	UangTransport int64     `json:"uang_transport"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID                  string    `json:"id"`
+	Provinsi            string    `json:"provinsi"`
+	Ibukota             string    `json:"ibukota"`
+	Kota                []string  `json:"kota"`
+	UangHarian          int64     `json:"uang_harian"`
+	UangHarianFullboard int64     `json:"uang_harian_fullboard"`
+	UangHarianDalamKota int64     `json:"uang_harian_dalam_kota"`
+	UangTransport       int64     `json:"uang_transport"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+type TripComponent struct {
+	ID            string    `json:"id,omitempty"`
+	TripID        string    `json:"trip_id,omitempty"`
+	ComponentType string    `json:"component_type"`
+	Label         string    `json:"label"`
+	Qty           int       `json:"qty"`
+	UnitAmount    int64     `json:"unit_amount"`
+	TotalAmount   int64     `json:"total_amount"`
+	PayoutTarget  string    `json:"payout_target"`
+	Source        string    `json:"source"`
+	SortOrder     int       `json:"sort_order"`
+	CreatedAt     time.Time `json:"created_at,omitempty"`
+	UpdatedAt     time.Time `json:"updated_at,omitempty"`
 }
 
 type TripMember struct {
